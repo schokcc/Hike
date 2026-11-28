@@ -1,9 +1,9 @@
-const CACHE_NAME = 'hk100-atlas-offline-v2';
+const CACHE_NAME = 'hk100-atlas-offline-v3';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './hk100_peaks_v2.json',
-  './peaks_v2.json',
+  './hk100_peaks_v2_clean.json',
+  './peaks_v2_clean.json',
   './trails_4_v3.json',
   './challenge_routes_v4.json',
   './seasonal_spots.json',
