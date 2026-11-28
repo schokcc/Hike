@@ -951,7 +951,7 @@
     function findTrailPathBetweenPeaks(pkA, pkB) {
       const start = findNearestGraphNode(pkA.lat, pkA.lng);
       const end = findNearestGraphNode(pkB.lat, pkB.lng);
-      if (start.idx === -1 || end.idx === -1 || start.dist > 3000 || end.dist > 3000) {
+      if (start.idx === -1 || end.idx === -1 || start.dist > 1800 || end.dist > 1800) {
         const d = getDistanceMeters(pkA.lat, pkA.lng, pkB.lat, pkB.lng) * 1.38;
         return { coords: [[pkA.lat, pkA.lng], [pkB.lat, pkB.lng]], distM: d };
       }
@@ -1124,15 +1124,24 @@
      */
     function addInteractivePolyline(coords, styleOpts, targetGroup, onClickFn) {
       if (!Array.isArray(coords) || coords.length < 2) return;
-      L.polyline(coords, styleOpts).addTo(targetGroup);
+      const line = L.polyline(coords, Object.assign({ interactive: true }, styleOpts)).addTo(targetGroup);
+      line.on("click", function(e) {
+        if (e && e.originalEvent) {
+          L.DomEvent.stopPropagation(e.originalEvent);
+        }
+        onClickFn();
+      });
+      // 疊加透明寬幅觸控感應層，但不阻擋／吞掉點擊事件
       const hitLine = L.polyline(coords, {
         color: "#000000",
-        weight: 24,
+        weight: 22,
         opacity: 0.001,
         interactive: true
       }).addTo(targetGroup);
       hitLine.on("click", function(e) {
-        if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+        if (e && e.originalEvent) {
+          L.DomEvent.stopPropagation(e.originalEvent);
+        }
         onClickFn();
       });
     }
@@ -1653,7 +1662,9 @@
 
     function openRouteSheet(rt, rType) {
       activeItem = { type: rType, data: rt };
-      highlightSelectedRoute(rt.coords);
+      if (rt && Array.isArray(rt.coords) && rt.coords.length >= 2) {
+        highlightSelectedRoute(rt.coords);
+      }
       const isDone = rType === "trail"
         ? appState.completedTrails.includes(rt.id)
         : appState.completedChallenges.includes(rt.id);
