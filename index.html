@@ -319,7 +319,7 @@
       <button class="btn" onclick="toggleLayerPanel()">☑️ 圖層</button>
 
       <button class="btn desktop-only" id="planner-toggle-btn-desk" onclick="togglePlannerMode()">🧭 連走規劃</button>
-      <button class="btn desktop-only" onclick="openRosterModal()">📋 百登名冊</button>
+      <button class="btn desktop-only" onclick="openRosterModal()">📋 名冊</button>
       <label class="btn btn-primary desktop-only">
         📂 匯入 GPX
         <input type="file" class="gpx-file-input" accept=".gpx" style="display:none" />
@@ -339,7 +339,7 @@
       <span class="ico">🗺️</span><span>地圖</span>
     </button>
     <button class="tab-item" id="tab-roster" onclick="openRosterModal()">
-      <span class="ico">📋</span><span>百登名冊</span>
+      <span class="ico">📋</span><span>名冊</span>
     </button>
     <button class="tab-item" id="tab-planner" onclick="togglePlannerMode()">
       <span class="ico">🧭</span><span>連走規劃</span>
@@ -624,49 +624,106 @@
 
   <!-- 香港百登完整名冊總表 Modal -->
   <div class="modal-backdrop" id="roster-modal" onclick="if(event.target===this) closeRosterModal()">
-    <div class="modal-card">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="font-size:17px;">📋 香港百登總名冊（100座）</h3>
+    <div class="modal-card" style="max-width:720px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3 style="font-size:17px;" id="roster-modal-title">📋 名冊</h3>
         <button class="circle-icon-btn circle-icon-close" onclick="closeRosterModal()">✕</button>
       </div>
-      <div class="roster-controls">
-        <input type="text" id="roster-search" placeholder="🔍 搜尋山名..." class="filter-select" style="flex:1; min-width:120px;" oninput="renderRosterTable()" />
-        <select id="roster-region" class="filter-select" onchange="renderRosterTable()">
-          <option value="all">全部地區</option>
-          <option value="新界中">新界中 · 大帽山／城門</option>
-          <option value="新界東">新界東 · 馬鞍山／西貢</option>
-          <option value="新界東北">新界東北 · 八仙嶺／船灣</option>
-          <option value="新界北">新界北 · 林村／粉嶺</option>
-          <option value="新界西">新界西 · 屯門／大欖</option>
-          <option value="離島">離島 · 大嶼山</option>
-          <option value="香港島">香港島</option>
-          <option value="九龍">九龍群山</option>
-        </select>
-        <select id="roster-status" class="filter-select" onchange="renderRosterTable()">
-          <option value="all">全部狀態</option>
-          <option value="done">已登頂</option>
-          <option value="undone">未登頂</option>
-        </select>
-        <select id="roster-sort" class="filter-select" onchange="renderRosterTable()">
-          <option value="height_desc">海拔：高 ➔ 低</option>
-          <option value="height_asc">海拔：低 ➔ 高</option>
-          <option value="diff_desc">難度：高 ➔ 低</option>
-        </select>
+      <div style="display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap;">
+        <button class="btn btn-primary" id="roster-tab-hk100" onclick="switchRosterTab('hk100')" style="flex:1; justify-content:center;">香港百登</button>
+        <button class="btn" id="roster-tab-challenge" onclick="switchRosterTab('challenge')" style="flex:1; justify-content:center;">經典路線</button>
+        <button class="btn" id="roster-tab-trail" onclick="switchRosterTab('trail')" style="flex:1; justify-content:center;">行山徑</button>
       </div>
-      <div style="max-height:58vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
-        <table class="roster-table">
-          <thead>
-            <tr>
-              <th>狀態</th>
-              <th>山峰名稱</th>
-              <th>海拔</th>
-              <th>地區</th>
-              <th>難度/風景</th>
-              <th>最近登頂</th>
-            </tr>
-          </thead>
-          <tbody id="roster-tbody"></tbody>
-        </table>
+
+      <!-- 香港百登頁 -->
+      <div id="roster-page-hk100">
+        <div class="roster-controls">
+          <input type="text" id="roster-search" placeholder="🔍 搜尋山名..." class="filter-select" style="flex:1; min-width:120px;" oninput="renderRosterTable()" />
+          <select id="roster-region" class="filter-select" onchange="renderRosterTable()">
+            <option value="all">全部地區</option>
+            <option value="新界中">新界中 · 大帽山／城門</option>
+            <option value="新界東">新界東 · 馬鞍山／西貢</option>
+            <option value="新界東北">新界東北 · 八仙嶺／船灣</option>
+            <option value="新界北">新界北 · 林村／粉嶺</option>
+            <option value="新界西">新界西 · 屯門／大欖</option>
+            <option value="離島">離島 · 大嶼山</option>
+            <option value="香港島">香港島</option>
+            <option value="九龍">九龍群山</option>
+          </select>
+          <select id="roster-status" class="filter-select" onchange="renderRosterTable()">
+            <option value="all">全部狀態</option>
+            <option value="done">已登頂</option>
+            <option value="undone">未登頂</option>
+          </select>
+          <select id="roster-sort" class="filter-select" onchange="renderRosterTable()">
+            <option value="height_desc">海拔：高 ➔ 低</option>
+            <option value="height_asc">海拔：低 ➔ 高</option>
+            <option value="diff_desc">難度：高 ➔ 低</option>
+          </select>
+        </div>
+        <div style="max-height:52vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
+          <table class="roster-table">
+            <thead>
+              <tr>
+                <th>狀態</th>
+                <th>山峰名稱</th>
+                <th>海拔</th>
+                <th>地區</th>
+                <th>難度/風景</th>
+                <th>最近登頂</th>
+              </tr>
+            </thead>
+            <tbody id="roster-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 經典路線頁 -->
+      <div id="roster-page-challenge" style="display:none;">
+        <div style="max-height:58vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
+          <table class="roster-table">
+            <thead>
+              <tr>
+                <th>狀態</th>
+                <th>路線名稱</th>
+                <th>距離</th>
+                <th>爬升</th>
+                <th>難度</th>
+                <th>預計時數</th>
+              </tr>
+            </thead>
+            <tbody id="roster-challenge-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 行山徑頁 -->
+      <div id="roster-page-trail" style="display:none;">
+        <div class="roster-controls">
+          <input type="text" id="trail-roster-search" placeholder="🔍 搜尋路線名稱..." class="filter-select" style="flex:1; min-width:140px;" oninput="renderTrailRoster()" />
+          <select id="trail-roster-group" class="filter-select" onchange="renderTrailRoster()">
+            <option value="all">全部路徑</option>
+            <option value="maclehose">麥理浩徑</option>
+            <option value="wilson">衛奕信徑</option>
+            <option value="lantau">鳳凰徑</option>
+            <option value="hktrail">港島徑</option>
+            <option value="country">郊遊徑</option>
+          </select>
+        </div>
+        <div style="max-height:52vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
+          <table class="roster-table">
+            <thead>
+              <tr>
+                <th>狀態</th>
+                <th>路線／分段</th>
+                <th>距離</th>
+                <th>難度</th>
+                <th>預計時數</th>
+              </tr>
+            </thead>
+            <tbody id="roster-trail-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
@@ -1320,7 +1377,7 @@
 
     async function fetchGlobalWeather() {
       try {
-        const url = "https://api.open-meteo.com/v1/forecast?latitude=22.345&longitude=114.145&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=8&timezone=Asia%2FHong_Kong";
+        const url = "https://api.open-meteo.com/v1/forecast?latitude=22.302&longitude=114.174&current=temperature_2m,weather_code&hourly=temperature_2m,precipitation_probability,weather_code&forecast_hours=8&timezone=Asia%2FHong_Kong";
         const res = await fetch(url);
         const data = await res.json();
         latestGlobalTemp = Math.round(data.current.temperature_2m);
@@ -1717,22 +1774,25 @@
       document.getElementById("personal-log-box").style.display = "none";
       document.getElementById("sheet-terrains").innerHTML = (rt.terrain || []).map(t => `<span class="t-tag">⛰️ ${t}</span>`).join("");
 
-      const peakIds = rt.nearHk100 || rt.requiredHk100 || [];
-      let nearPeaksStr = "沿線郊野山徑";
-      if (peakIds.length) {
-        const names = peakIds.map(id => {
-          const pk = HK100_DATA.find(p => p.id === id);
-          return pk ? pk.name : id;
-        }).filter(Boolean);
-        nearPeaksStr = names.length ? names.join("、") : peakIds.join("、");
+      let bodyHtml = `<div class="info-row">🧭 <strong>路線指引：</strong>${rt.guide || rt.desc || ""}</div>`;
+      if (rType === "trail") {
+        const peakIds = rt.nearHk100 || [];
+        let nearPeaksStr = "沿線郊野山徑";
+        if (peakIds.length) {
+          const names = peakIds.map(id => {
+            const pk = (typeof id === "string" && id.startsWith("hk100_")) ? HK100_DATA.find(p => p.id === id) : null;
+            return pk ? pk.name : (typeof id === "string" ? id : "");
+          }).filter(Boolean);
+          nearPeaksStr = names.length ? names.join("、") : "沿線郊野山徑";
+        }
+        bodyHtml += `<div class="info-row">🏔️ <strong>途經百登山峰：</strong>${nearPeaksStr}</div>`;
       }
-      document.getElementById("sheet-body").innerHTML = `
-        <div class="info-row">🧭 <strong>路線指引：</strong>${rt.guide || rt.desc || ""}</div>
-        <div class="info-row">🏔️ <strong>途經百登山峰：</strong>${nearPeaksStr}</div>
+      bodyHtml += `
         <div class="info-row">🚌 <strong>出入口與交通：</strong>${rt.transport || ""}</div>
         <div class="info-row">💧 <strong>補給與廁所：</strong>${rt.supplyToilet || ""}</div>
         ${rt.warning ? `<div class="warning-box">⚠️ <strong>安全提示：</strong>${rt.warning}</div>` : ""}
       `;
+      document.getElementById("sheet-body").innerHTML = bodyHtml;
 
       if (rt.coords && rt.coords.length >= 2) {
         drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350);
@@ -1976,19 +2036,36 @@ Google地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng
     }
 
     /**
-     * 14. 百登名冊總表
+     * 14. 名冊總表（香港百登 / 經典路線 / 行山徑 三頁）
      */
+    let currentRosterTab = "hk100";
+
     function openRosterModal() {
-      renderRosterTable();
+      switchRosterTab(currentRosterTab || "hk100");
       document.getElementById("roster-modal").classList.add("open");
     }
     function closeRosterModal() { document.getElementById("roster-modal").classList.remove("open"); }
 
+    function switchRosterTab(tab) {
+      currentRosterTab = tab;
+      document.getElementById("roster-page-hk100").style.display = tab === "hk100" ? "block" : "none";
+      document.getElementById("roster-page-challenge").style.display = tab === "challenge" ? "block" : "none";
+      document.getElementById("roster-page-trail").style.display = tab === "trail" ? "block" : "none";
+      document.getElementById("roster-tab-hk100").className = tab === "hk100" ? "btn btn-primary" : "btn";
+      document.getElementById("roster-tab-challenge").className = tab === "challenge" ? "btn btn-primary" : "btn";
+      document.getElementById("roster-tab-trail").className = tab === "trail" ? "btn btn-primary" : "btn";
+      const titles = { hk100: "📋 香港百登（100座）", challenge: "🔥 經典路線", trail: "🥾 行山徑（四徑＋郊遊徑）" };
+      document.getElementById("roster-modal-title").textContent = titles[tab] || "名冊";
+      if (tab === "hk100") renderRosterTable();
+      else if (tab === "challenge") renderChallengeRoster();
+      else renderTrailRoster();
+    }
+
     function renderRosterTable() {
-      const kw = document.getElementById("roster-search").value.trim().toLowerCase();
-      const reg = document.getElementById("roster-region").value;
-      const st = document.getElementById("roster-status").value;
-      const sort = document.getElementById("roster-sort").value;
+      const kw = (document.getElementById("roster-search")?.value || "").trim().toLowerCase();
+      const reg = document.getElementById("roster-region")?.value || "all";
+      const st = document.getElementById("roster-status")?.value || "all";
+      const sort = document.getElementById("roster-sort")?.value || "height_desc";
 
       let list = HK100_DATA.filter(pk => {
         const done = isPeakDone(pk.id);
@@ -2017,6 +2094,46 @@ Google地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng
             <td style="font-size:11px; color:#64748b;">${pk.region || "--"}</td>
             <td style="font-size:11px;">難${pk.diff}★/景${pk.scenery}★</td>
             <td style="font-size:11px; color:#059669; font-weight:700;">${dates[0] || "--"}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderChallengeRoster() {
+      document.getElementById("roster-challenge-tbody").innerHTML = CHALLENGE_DATA.map(ch => {
+        const done = appState.completedChallenges.includes(ch.id);
+        return `
+          <tr class="roster-row" onclick="closeRosterModal(); openRouteSheet(CHALLENGE_DATA.find(x=>x.id==='${ch.id}'), 'challenge');">
+            <td>${done ? "✅" : "⬜"}</td>
+            <td><strong>${ch.name}</strong></td>
+            <td>${ch.distKm} km</td>
+            <td>${ch.elevGain || "--"} m</td>
+            <td>難${ch.diff}★</td>
+            <td>${ch.estHours || "--"} h</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderTrailRoster() {
+      const kw = (document.getElementById("trail-roster-search")?.value || "").trim().toLowerCase();
+      const grp = document.getElementById("trail-roster-group")?.value || "all";
+      let list = TRAILS_4_DATA.filter(tr => {
+        if (String(tr.id || "").startsWith("mb_") || String(tr.trailName || "").includes("越野單車")) return false;
+        if (kw && !(tr.section || tr.trailName || "").toLowerCase().includes(kw)) return false;
+        if (grp !== "all" && tr.trailGroup !== grp) return false;
+        return true;
+      });
+      document.getElementById("roster-trail-tbody").innerHTML = list.map(tr => {
+        const done = appState.completedTrails.includes(tr.id);
+        const estH = tr.estHours || Number((tr.distKm / 3.2).toFixed(1));
+        return `
+          <tr class="roster-row" onclick="closeRosterModal(); openRouteSheet(TRAILS_4_DATA.find(x=>x.id==='${tr.id}'), 'trail');">
+            <td>${done ? "✅" : "⬜"}</td>
+            <td><strong>${tr.section || tr.trailName}</strong><div style="font-size:10px;color:#64748b;">${tr.trailName || ""}</div></td>
+            <td>${tr.distKm} km</td>
+            <td>難${tr.diff}★</td>
+            <td>${estH} h</td>
           </tr>
         `;
       }).join("");
