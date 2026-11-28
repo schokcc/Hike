@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>香港三百岳 · 四徑與考牌路線圖鑑</title>
+  <title>香港百登 · 標高柱與四徑圖鑑</title>
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
@@ -11,11 +11,13 @@
 
   <style>
     :root {
-      --bg-panel: rgba(255, 255, 255, 0.95);
+      --bg-panel: rgba(255, 255, 255, 0.96);
       --text-main: #1e293b;
       --text-sub: #64748b;
       --accent-gold: #d97706;
       --accent-gold-light: #fef3c7;
+      --accent-emerald: #059669;
+      --accent-emerald-light: #d1fae5;
       --border-light: #e2e8f0;
       --shadow-lg: 0 10px 25px -5px rgba(15, 23, 42, 0.16);
     }
@@ -33,13 +35,13 @@
     .brand-card {
       background: var(--bg-panel); backdrop-filter: blur(10px); padding: 10px 14px;
       border-radius: 14px; box-shadow: var(--shadow-lg); border: 1px solid var(--border-light);
-      pointer-events: auto; max-width: 280px;
+      pointer-events: auto; max-width: 310px;
     }
 
     .brand-title { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
-    .progress-mini { margin-top: 5px; font-size: 12px; color: var(--text-sub); }
+    .progress-mini { margin-top: 5px; font-size: 12px; color: var(--text-sub); line-height: 1.4; }
     .progress-bar-bg { width: 100%; height: 6px; background: #e2e8f0; border-radius: 99px; margin-top: 4px; overflow: hidden; }
-    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #f59e0b, #d97706); width: 0%; transition: width 0.4s; }
+    .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #10b981, #059669); width: 0%; transition: width 0.4s; }
     .weather-pill { margin-top: 6px; font-size: 11px; color: #0369a1; background: #e0f2fe; padding: 3px 8px; border-radius: 6px; display: inline-block; }
 
     .action-group { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; pointer-events: auto; }
@@ -52,21 +54,24 @@
     .btn-primary { background: #1e293b; color: #ffffff; border-color: #1e293b; }
     .btn-primary:hover { background: #334155; }
 
-    /* 圖層開關懸浮面板 (Layer Control Drawer) */
+    /* 圖層複選懸浮面板 (Layer Control Drawer) */
     .layer-panel {
       position: absolute; top: 64px; right: 14px; z-index: 1050;
       background: var(--bg-panel); backdrop-filter: blur(12px);
-      width: 260px; border-radius: 16px; padding: 14px;
+      width: 280px; max-height: 78vh; overflow-y: auto;
+      border-radius: 16px; padding: 14px;
       box-shadow: var(--shadow-lg); border: 1px solid var(--border-light);
       display: none;
     }
     .layer-panel.open { display: block; }
-    .layer-section-title { font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase; margin: 10px 0 6px; letter-spacing: 0.5px; }
-    .layer-section-title:first-child { margin-top: 0; }
+    .layer-header-actions { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border-light); }
+    .mini-link { font-size: 11px; color: #0284c7; background: none; border: none; cursor: pointer; font-weight: 700; }
+    .layer-section-title { font-size: 11px; font-weight: 700; color: var(--text-sub); text-transform: uppercase; margin: 10px 0 4px; letter-spacing: 0.5px; }
     .toggle-row {
       display: flex; justify-content: space-between; align-items: center;
-      padding: 6px 0; font-size: 13px; font-weight: 600; cursor: pointer;
+      padding: 5px 0; font-size: 13px; font-weight: 600; cursor: pointer;
     }
+    .legend-dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 7px; vertical-align: middle; border: 1.5px solid #fff; box-shadow: 0 0 2px rgba(0,0,0,0.4); }
     .legend-line { display: inline-block; width: 16px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
     .legend-dash { display: inline-block; width: 16px; height: 0; border-top: 3px dashed #dc2626; margin-right: 6px; vertical-align: middle; }
 
@@ -79,16 +84,32 @@
     .filter-chip { border: none; background: transparent; padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--text-sub); cursor: pointer; white-space: nowrap; }
     .filter-chip.active { background: #1e293b; color: #ffffff; }
 
-    /* 標高柱標記 */
-    .trig-marker {
-      display: flex; align-items: center; justify-content: center; width: 26px; height: 26px;
-      border-radius: 50%; background: rgba(71, 85, 105, 0.9); border: 2px solid #ffffff;
-      color: #ffffff; font-size: 11px; font-weight: 700; box-shadow: 0 2px 6px rgba(0,0,0,0.3); transition: transform 0.15s;
+    /* 香港百登標記 (總名冊主標記 - 翠綠/金色) */
+    .hk100-marker {
+      display: flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+      border-radius: 50%; background: #059669; border: 2px solid #ffffff;
+      color: #ffffff; font-size: 11px; font-weight: 800; box-shadow: 0 2px 6px rgba(0,0,0,0.32); transition: transform 0.15s;
     }
-    .trig-marker:hover { transform: scale(1.2); }
-    .trig-marker.completed { background: linear-gradient(135deg, #f59e0b, #b45309); border-color: #fef3c7; box-shadow: 0 0 10px rgba(217, 119, 6, 0.7); }
+    .hk100-marker:hover { transform: scale(1.22); }
+    .hk100-marker.completed { background: linear-gradient(135deg, #f59e0b, #b45309); border-color: #fef3c7; box-shadow: 0 0 11px rgba(217, 119, 6, 0.75); }
 
-    /* 底部資訊抽屜 (通用於山峰、四徑分段、考牌路線) */
+    /* 政府標高柱標記 (輔助參考標記 - 石板藍灰) */
+    .trig-marker {
+      display: flex; align-items: center; justify-content: center; width: 22px; height: 22px;
+      border-radius: 50%; background: rgba(71, 85, 105, 0.85); border: 1.5px solid #ffffff;
+      color: #ffffff; font-size: 9px; font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,0.28); transition: transform 0.15s;
+    }
+    .trig-marker:hover { transform: scale(1.22); }
+    .trig-marker.completed { background: #d97706; border-color: #fef3c7; }
+
+    /* 標距柱標籤 */
+    .post-badge {
+      background: rgba(255, 255, 255, 0.9); border: 1px solid #94a3b8; color: #334155;
+      font-size: 9px; font-weight: 700; padding: 1px 4px; border-radius: 4px; white-space: nowrap;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+    }
+
+    /* 底部資訊抽屜 */
     .bottom-sheet {
       position: absolute; bottom: 0; left: 0; right: 0; z-index: 1100; background: #ffffff;
       border-top-left-radius: 22px; border-top-right-radius: 22px; box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.18);
@@ -100,6 +121,7 @@
     .sheet-header { display: flex; justify-content: space-between; align-items: flex-start; }
     .peak-title { font-size: 19px; font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .peak-badge { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: #f1f5f9; color: #475569; font-weight: 700; }
+    .peak-badge.hk100 { background: var(--accent-emerald-light); color: #065f46; }
     .close-btn { background: #f1f5f9; border: none; width: 30px; height: 30px; border-radius: 50%; font-size: 16px; cursor: pointer; color: #64748b; flex-shrink: 0; }
 
     .meta-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
@@ -118,7 +140,7 @@
     /* 成就統計 Modal */
     .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); z-index: 2000; display: none; align-items: center; justify-content: center; padding: 16px; }
     .modal-backdrop.open { display: flex; }
-    .modal-card { background: #ffffff; width: 100%; max-width: 500px; max-height: 85vh; overflow-y: auto; border-radius: 20px; padding: 22px; }
+    .modal-card { background: #ffffff; width: 100%; max-width: 520px; max-height: 85vh; overflow-y: auto; border-radius: 20px; padding: 22px; }
     .stat-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 12px 0; }
     .stat-item { background: #f8fafc; padding: 12px; border-radius: 12px; border: 1px solid #e2e8f0; }
     .stat-num { font-size: 19px; font-weight: 800; color: #0f172a; }
@@ -127,8 +149,11 @@
     .badge-card.unlocked { opacity: 1; background: #fffbeb; border-color: #fcd34d; }
     .backup-row { display: flex; gap: 8px; margin-top: 16px; padding-top: 14px; border-top: 1px solid #e2e8f0; }
 
-    .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large { background-color: rgba(30, 41, 59, 0.25); }
-    .marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div { background-color: rgba(30, 41, 59, 0.85); color: #fff; font-weight: 700; }
+    /* 聚合圓圈配色區分 */
+    .cluster-hk100 { background-color: rgba(5, 150, 105, 0.25); border-radius: 50%; }
+    .cluster-hk100 div { background-color: #059669; color: #fff; font-weight: 800; width: 30px; height: 30px; margin: 5px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+    .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large { background-color: rgba(71, 85, 105, 0.25); }
+    .marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div { background-color: rgba(71, 85, 105, 0.88); color: #fff; font-weight: 700; }
   </style>
 </head>
 <body>
@@ -138,17 +163,17 @@
   <!-- 頂部狀態與工具列 -->
   <div class="top-bar">
     <div class="brand-card">
-      <div class="brand-title">▲ 香港山脈與四徑圖鑑</div>
+      <div class="brand-title">🏔️ 香港百登 · 標高柱與四徑圖鑑</div>
       <div class="progress-mini">
-        山峰：<strong id="top-count">0</strong>/<span id="top-total">0</span> · 考牌：<strong id="top-ch-count">0</strong>/<span id="top-ch-total">0</span>
+        百登：<strong id="top-hk100-count">0</strong>/100 · 標高柱：<strong id="top-count">0</strong>/<span id="top-total">0</span>
         <div class="progress-bar-bg"><div class="progress-bar-fill" id="top-progress"></div></div>
       </div>
       <div class="weather-pill" id="hko-status">⏳ 正在連線香港天文台...</div>
     </div>
 
     <div class="action-group">
-      <button class="btn" onclick="toggleLayerPanel()">🗺️ 圖層開關</button>
-      <label class="btn btn-primary" title="匯入 GPX 自動計算距離、步速、山峰與考牌路線">
+      <button class="btn" onclick="toggleLayerPanel()">☑️ 圖層複選</button>
+      <label class="btn btn-primary" title="匯入 GPX 自動計算距離、步速、百登及標高柱打卡">
         📂 匯入 GPX
         <input type="file" id="gpx-input" accept=".gpx" style="display:none" />
       </label>
@@ -156,34 +181,54 @@
     </div>
   </div>
 
-  <!-- 圖層開關控制面板 -->
+  <!-- 圖層複選控制面板 (所有圖層皆可獨立勾選疊加) -->
   <div class="layer-panel" id="layer-panel">
-    <div class="layer-section-title">山峰與地形</div>
+    <div class="layer-header-actions">
+      <span style="font-size:13px; font-weight:800;">圖層疊加控制</span>
+      <div>
+        <button class="mini-link" onclick="setAllLayers(true)">全選</button> ·
+        <button class="mini-link" onclick="setAllLayers(false)">全不選</button>
+      </div>
+    </div>
+
+    <div class="layer-section-title">山峰名冊與地形</div>
     <label class="toggle-row">
-      <span>▲ 標高柱山峰標記</span>
-      <input type="checkbox" id="toggle-peaks" checked onchange="syncLayers()" />
+      <span><i class="legend-dot" style="background:#059669;"></i>香港百登總名冊 (100座)</span>
+      <input type="checkbox" id="toggle-hk100" checked onchange="syncLayers()" />
+    </label>
+    <label class="toggle-row">
+      <span><i class="legend-dot" style="background:#475569;"></i>全港標高柱 (210座)</span>
+      <input type="checkbox" id="toggle-peaks" onchange="syncLayers()" />
     </label>
     <label class="toggle-row">
       <span>🏔️ 立體山脈陰影 (Hillshade)</span>
       <input type="checkbox" id="toggle-hillshade" checked onchange="syncLayers()" />
     </label>
 
-    <div class="layer-section-title">香港四大遠足徑</div>
+    <div class="layer-section-title">香港四大遠足徑及支線</div>
     <label class="toggle-row">
-      <span><i class="legend-line" style="background:#1d4ed8;"></i>麥理浩徑 (100km)</span>
+      <span><i class="legend-line" style="background:#1d4ed8;"></i>麥理浩徑 (1-10段)</span>
       <input type="checkbox" id="toggle-maclehose" checked onchange="syncLayers()" />
     </label>
     <label class="toggle-row">
-      <span><i class="legend-line" style="background:#15803d;"></i>衛奕信徑 (78km)</span>
+      <span><i class="legend-line" style="background:#15803d;"></i>衛奕信徑 (1-10段)</span>
       <input type="checkbox" id="toggle-wilson" checked onchange="syncLayers()" />
     </label>
     <label class="toggle-row">
-      <span><i class="legend-line" style="background:#ea580c;"></i>鳳凰徑 (70km)</span>
+      <span><i class="legend-line" style="background:#ea580c;"></i>鳳凰徑 (1-12段)</span>
       <input type="checkbox" id="toggle-lantau" checked onchange="syncLayers()" />
     </label>
     <label class="toggle-row">
-      <span><i class="legend-line" style="background:#be185d;"></i>港島徑 (50km)</span>
+      <span><i class="legend-line" style="background:#be185d;"></i>港島徑 (1-8段)</span>
       <input type="checkbox" id="toggle-hktrail" checked onchange="syncLayers()" />
+    </label>
+    <label class="toggle-row">
+      <span><i class="legend-line" style="background:#0d9488;"></i>官方郊遊徑支線</span>
+      <input type="checkbox" id="toggle-country" onchange="syncLayers()" />
+    </label>
+    <label class="toggle-row">
+      <span>📍 遠足徑標距柱 (放大顯示)</span>
+      <input type="checkbox" id="toggle-posts" onchange="syncLayers()" />
     </label>
 
     <div class="layer-section-title">進階挑戰</div>
@@ -202,7 +247,7 @@
     <button class="filter-chip" data-filter="hard">挑戰 (4-5★)</button>
   </div>
 
-  <!-- 底部資訊抽屜 (動態切換顯示：山峰 / 四徑分段 / 考牌路線) -->
+  <!-- 底部資訊抽屜 -->
   <div class="bottom-sheet" id="info-sheet">
     <div class="sheet-handle"></div>
     <div class="sheet-header">
@@ -240,18 +285,18 @@
   <div class="modal-backdrop" id="stats-modal" onclick="if(event.target===this) closeStatsModal()">
     <div class="modal-card">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <h3 style="font-size:18px;">🏆 個人山脈、四徑與考牌統計</h3>
+        <h3 style="font-size:18px;">🏆 香港百登、標高柱與四徑統計</h3>
         <button class="close-btn" onclick="closeStatsModal()">✕</button>
       </div>
 
       <div class="stat-cards">
-        <div class="stat-item">
-          <div class="meta-label">已登頂山峰</div>
-          <div class="stat-num" id="stat-peaks">0 座</div>
+        <div class="stat-item" style="background:#ecfdf5; border-color:#a7f3d0;">
+          <div class="meta-label" style="color:#065f46;">香港百登名冊進度</div>
+          <div class="stat-num" style="color:#065f46;" id="stat-hk100">0 / 100 座</div>
         </div>
         <div class="stat-item">
-          <div class="meta-label">已完成四徑分段</div>
-          <div class="stat-num" id="stat-trails">0 段</div>
+          <div class="meta-label">全港標高柱進度</div>
+          <div class="stat-num" id="stat-peaks">0 / 210 座</div>
         </div>
         <div class="stat-item">
           <div class="meta-label">GPX 累積總距離</div>
@@ -266,7 +311,7 @@
       <h4 style="font-size:14px; margin-top:12px;">🔥 經典考牌路線進度</h4>
       <div class="badge-list" id="challenge-badge-container"></div>
 
-      <h4 style="font-size:14px; margin-top:14px;">🎖️ 山岳與四徑徽章</h4>
+      <h4 style="font-size:14px; margin-top:14px;">🎖️ 專屬成就徽章</h4>
       <div class="badge-list" id="badge-container"></div>
 
       <div class="backup-row">
@@ -286,14 +331,17 @@
     /**
      * 1. 全域資料與持久化狀態
      */
+    let HK100_DATA = [];
     let PEAKS_DATA = [];
     let TRAILS_4_DATA = [];
     let CHALLENGE_DATA = [];
+    let POSTS_DATA = [];
 
-    const STORAGE_KEY = "hk_300_peaks_pro_v1";
+    const STORAGE_KEY = "hk_hiking_atlas_v2";
     let appState = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
-      completedPeaks: [],      // 已登頂山峰 ID
-      completedTrails: [],     // 已完成四徑分段 ID
+      completedHk100: [],      // 已完成香港百登 ID
+      completedPeaks: [],      // 已完成標高柱 ID
+      completedTrails: [],     // 已完成四徑/郊遊徑 ID
       completedChallenges: [], // 已完成考牌路線 ID
       gpxLogs: []              // { id, name, date, distKm, elevGain, speedKmh }
     };
@@ -311,12 +359,12 @@
       center: [22.345, 114.145],
       zoom: 11,
       minZoom: 10,
-      maxZoom: 16,
+      maxZoom: 17,
       zoomControl: false
     });
 
     L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-      attribution: "Tiles © Esri"
+      attribution: "Tiles &copy; Esri"
     }).addTo(map);
 
     const hillshadeLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}", {
@@ -332,78 +380,129 @@
     const hkHole = [[22.14, 113.82], [22.48, 113.88], [22.56, 114.12], [22.55, 114.45], [22.14, 114.45]];
     L.polygon([outerBounds, hkHole], { color: "transparent", fillColor: "#cbd5e1", fillOpacity: 0.48, interactive: false }).addTo(map);
 
-    // 各獨立圖層群組
+    // 各獨立圖層群組（支援完全自由複選疊加）
     const layers = {
-      peaks: L.markerClusterGroup({ maxClusterRadius: 36, spiderfyOnMaxZoom: true, showCoverageOnHover: false }).addTo(map),
+      hk100: L.markerClusterGroup({
+        maxClusterRadius: 34,
+        spiderfyOnMaxZoom: true,
+        showCoverageOnHover: false,
+        iconCreateFunction: c => L.divIcon({ html: `<div>${c.getChildCount()}</div>`, className: "cluster-hk100", iconSize: [40, 40] })
+      }).addTo(map),
+      peaks: L.markerClusterGroup({
+        maxClusterRadius: 36,
+        spiderfyOnMaxZoom: true,
+        showCoverageOnHover: false
+      }), // 預設不勾選，避免畫面初開時與百登重疊，用戶可隨時複選疊加
       maclehose: L.layerGroup().addTo(map),
       wilson: L.layerGroup().addTo(map),
       lantau: L.layerGroup().addTo(map),
       hktrail: L.layerGroup().addTo(map),
+      country: L.layerGroup(),
+      posts: L.layerGroup(),
       challenge: L.layerGroup().addTo(map),
       gpxTrack: L.layerGroup().addTo(map)
     };
 
     /**
-     * 3. 載入外部 JSON 資料庫
+     * 3. 載入外部 JSON 資料庫（自動過濾掉越野單車徑標距柱）
      */
     async function loadDatabases() {
       try {
-        const [peaksRes, trailsRes, chRes] = await Promise.all([
+        const [hk100Res, peaksRes, trailsRes, chRes, postsRes] = await Promise.all([
+          fetch("./hk100_peaks.json"),
           fetch("./peaks.json"),
           fetch("./trails_4.json"),
-          fetch("./challenge_routes.json")
+          fetch("./challenge_routes.json"),
+          fetch("./distance_posts.json").catch(() => null)
         ]);
+
+        HK100_DATA = await hk100Res.json();
         PEAKS_DATA = await peaksRes.json();
         TRAILS_4_DATA = await trailsRes.json();
         CHALLENGE_DATA = await chRes.json();
 
+        if (postsRes && postsRes.ok) {
+          const rawPosts = await postsRes.json();
+          // 自動移除所有越野單車徑 (mb_ / BW / LX)
+          POSTS_DATA = rawPosts.filter(p =>
+            !String(p.trailId || "").startsWith("mb_") &&
+            !String(p.id || "").startsWith("BW") &&
+            !String(p.id || "").startsWith("LX") &&
+            !String(p.trailName || "").includes("越野單車")
+          );
+        }
+
         updateDashboard();
         renderAllLayers();
       } catch (err) {
-        alert("⚠️ 無法讀取 JSON 資料庫。\n請確認 index.html 與 peaks.json、trails_4.json、challenge_routes.json 放在同一資料夾，並透過 GitHub Pages 或本機伺服器開啟。");
+        alert("⚠️ 讀取 JSON 資料庫時發生錯誤，請確認所有 JSON 檔案皆已上傳至同一目錄。");
       }
     }
 
     /**
-     * 4. 渲染所有圖層與開關控制
+     * 4. 渲染所有圖層與複選開關控制
      */
     let currentFilter = "all";
 
+    function passFilter(isDone, diff) {
+      if (currentFilter === "completed" && !isDone) return false;
+      if (currentFilter === "unclimbed" && isDone) return false;
+      if (currentFilter === "easy" && diff > 2) return false;
+      if (currentFilter === "hard" && diff < 4) return false;
+      return true;
+    }
+
     function renderAllLayers() {
-      // 1) 山峰標記
-      layers.peaks.clearLayers();
-      PEAKS_DATA.forEach(peak => {
-        const isDone = appState.completedPeaks.includes(peak.id);
-        if (currentFilter === "completed" && !isDone) return;
-        if (currentFilter === "unclimbed" && isDone) return;
-        if (currentFilter === "easy" && peak.diff > 2) return;
-        if (currentFilter === "hard" && peak.diff < 4) return;
+      // 1) 香港百登總名冊 (100座)
+      layers.hk100.clearLayers();
+      HK100_DATA.forEach(pk => {
+        const isDone = appState.completedHk100.includes(pk.id);
+        if (!passFilter(isDone, pk.diff)) return;
 
         const icon = L.divIcon({
           className: "",
-          html: `<div class="trig-marker ${isDone ? "completed" : ""}" title="${peak.name} (${peak.height}m)">▲</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [13, 13]
+          html: `<div class="hk100-marker ${isDone ? "completed" : ""}" title="【百登】${pk.name} (${pk.height}m)">百</div>`,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const marker = L.marker([pk.lat, pk.lng], { icon });
+        marker.on("click", () => openHk100Sheet(pk));
+        layers.hk100.addLayer(marker);
+      });
+
+      // 2) 全港標高柱 (210座)
+      layers.peaks.clearLayers();
+      PEAKS_DATA.forEach(peak => {
+        const isDone = appState.completedPeaks.includes(peak.id);
+        if (!passFilter(isDone, peak.diff)) return;
+
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="trig-marker ${isDone ? "completed" : ""}" title="【標高柱】${peak.name} (${peak.height}m)">▲</div>`,
+          iconSize: [22, 22],
+          iconAnchor: [11, 11]
         });
         const marker = L.marker([peak.lat, peak.lng], { icon });
         marker.on("click", () => openPeakSheet(peak));
         layers.peaks.addLayer(marker);
       });
 
-      // 2) 四大遠足徑
-      ["maclehose", "wilson", "lantau", "hktrail"].forEach(g => layers[g].clearLayers());
+      // 3) 四大遠足徑及郊遊徑支線（自動排除任何越野單車徑）
+      ["maclehose", "wilson", "lantau", "hktrail", "country"].forEach(g => layers[g].clearLayers());
       TRAILS_4_DATA.forEach(tr => {
+        if (String(tr.id || "").startsWith("mb_") || String(tr.trailName || "").includes("越野單車")) return;
+        const group = layers[tr.trailGroup] ? tr.trailGroup : "country";
         const isDone = appState.completedTrails.includes(tr.id);
         const poly = L.polyline(tr.coords, {
-          color: tr.color,
-          weight: isDone ? 6 : 4,
+          color: tr.color || "#0d9488",
+          weight: isDone ? 6 : (group === "country" ? 3 : 4),
           opacity: isDone ? 0.95 : 0.72
         });
         poly.on("click", () => openTrailSheet(tr));
-        layers[tr.trailGroup].addLayer(poly);
+        layers[group].addLayer(poly);
       });
 
-      // 3) 經典考牌路線
+      // 4) 經典考牌路線
       layers.challenge.clearLayers();
       CHALLENGE_DATA.forEach(ch => {
         const isDone = appState.completedChallenges.includes(ch.id);
@@ -416,27 +515,60 @@
         poly.on("click", () => openChallengeSheet(ch));
         layers.challenge.addLayer(poly);
       });
+
+      renderVisiblePosts();
     }
+
+    // 標距柱僅在縮放級別 >= 14 時顯示，避免地圖縮小時過密
+    function renderVisiblePosts() {
+      layers.posts.clearLayers();
+      if (!document.getElementById("toggle-posts").checked || map.getZoom() < 14) return;
+      const bounds = map.getBounds();
+      POSTS_DATA.forEach(pt => {
+        if (bounds.contains([pt.lat, pt.lng])) {
+          const icon = L.divIcon({
+            className: "",
+            html: `<span class="post-badge">${pt.id}</span>`,
+            iconSize: [38, 16],
+            iconAnchor: [19, 8]
+          });
+          L.marker([pt.lat, pt.lng], { icon }).bindTooltip(`${pt.trailName} · ${pt.id}`).addTo(layers.posts);
+        }
+      });
+    }
+    map.on("moveend zoomend", renderVisiblePosts);
 
     function toggleLayerPanel() {
       document.getElementById("layer-panel").classList.toggle("open");
     }
 
+    const LAYER_TOGGLE_MAP = [
+      ["toggle-hk100", layers.hk100],
+      ["toggle-peaks", layers.peaks],
+      ["toggle-hillshade", hillshadeLayer],
+      ["toggle-maclehose", layers.maclehose],
+      ["toggle-wilson", layers.wilson],
+      ["toggle-lantau", layers.lantau],
+      ["toggle-hktrail", layers.hktrail],
+      ["toggle-country", layers.country],
+      ["toggle-posts", layers.posts],
+      ["toggle-challenge", layers.challenge]
+    ];
+
     function syncLayers() {
-      const toggleMap = [
-        ["toggle-peaks", layers.peaks],
-        ["toggle-hillshade", hillshadeLayer],
-        ["toggle-maclehose", layers.maclehose],
-        ["toggle-wilson", layers.wilson],
-        ["toggle-lantau", layers.lantau],
-        ["toggle-hktrail", layers.hktrail],
-        ["toggle-challenge", layers.challenge]
-      ];
-      toggleMap.forEach(([id, layer]) => {
+      LAYER_TOGGLE_MAP.forEach(([id, layer]) => {
         const checked = document.getElementById(id).checked;
         if (checked && !map.hasLayer(layer)) map.addLayer(layer);
         if (!checked && map.hasLayer(layer)) map.removeLayer(layer);
       });
+      renderVisiblePosts();
+    }
+
+    function setAllLayers(state) {
+      LAYER_TOGGLE_MAP.forEach(([id]) => {
+        document.getElementById(id).checked = state;
+      });
+      syncLayers();
     }
 
     document.querySelectorAll(".filter-chip").forEach(chip => {
@@ -449,16 +581,45 @@
     });
 
     /**
-     * 5. 通用底部抽屜互動（支援山峰、四徑分段、考牌路線三種模式）
+     * 5. 底部抽屜資訊卡（支援香港百登、標高柱、四徑及支線、考牌路線）
      */
-    let activeItem = null; // { type: 'peak' | 'trail' | 'challenge', data: object }
+    let activeItem = null; // { type: 'hk100' | 'peak' | 'trail' | 'challenge', data: object }
+
+    function openHk100Sheet(pk) {
+      activeItem = { type: "hk100", data: pk };
+      const isDone = appState.completedHk100.includes(pk.id);
+
+      document.getElementById("sheet-title").textContent = pk.name;
+      const badgeEl = document.getElementById("sheet-badge");
+      badgeEl.textContent = "香港百登總名冊";
+      badgeEl.className = "peak-badge hk100";
+      document.getElementById("sheet-subtitle").textContent = `名冊編號：${pk.id.toUpperCase()} · 座標 ${pk.lat.toFixed(4)}, ${pk.lng.toFixed(4)}`;
+
+      document.getElementById("meta-1-label").textContent = "海拔高度";
+      document.getElementById("meta-1-val").textContent = pk.height ? `${pk.height} m` : "無標示";
+      document.getElementById("meta-2-label").textContent = "綜合難度";
+      document.getElementById("meta-2-val").textContent = "★".repeat(pk.diff) + "☆".repeat(5 - pk.diff);
+      document.getElementById("meta-3-label").textContent = "推算山頂氣溫";
+      document.getElementById("meta-3-val").textContent = estimateSummitTemp(pk);
+
+      document.getElementById("sheet-body").innerHTML = `
+        <div class="info-row">🏷️ <strong>山頂特徵 / 標記：</strong>${pk.note}</div>
+        <div class="info-row">🌅 <strong>今日日落時間：</strong>${getSunsetTime(pk.lat, pk.lng)}</div>
+      `;
+
+      updateSheetButton(isDone, "✓ 標記【香港百登】為已登頂", "🏆 已完成此百登目標（點擊取消）");
+      map.flyTo([pk.lat - 0.012, pk.lng], 13, { duration: 0.5 });
+      document.getElementById("info-sheet").classList.add("open");
+    }
 
     function openPeakSheet(peak) {
       activeItem = { type: "peak", data: peak };
       const isDone = appState.completedPeaks.includes(peak.id);
 
       document.getElementById("sheet-title").textContent = peak.name;
-      document.getElementById("sheet-badge").textContent = peak.range;
+      const badgeEl = document.getElementById("sheet-badge");
+      badgeEl.textContent = peak.range;
+      badgeEl.className = "peak-badge";
       document.getElementById("sheet-subtitle").textContent = `標高柱編號：${peak.trig} · 座標 ${peak.lat.toFixed(4)}, ${peak.lng.toFixed(4)}`;
 
       document.getElementById("meta-1-label").textContent = "海拔高度";
@@ -470,11 +631,11 @@
 
       document.getElementById("sheet-body").innerHTML = `
         <div class="info-row">🌅 <strong>今日日落時間：</strong>${getSunsetTime(peak.lat, peak.lng)}</div>
-        <div class="info-row">🥾 <strong>路線簡介：</strong>${peak.routeDesc}</div>
+        <div class="info-row">🥾 <strong>資料簡介：</strong>${peak.routeDesc}</div>
         <div class="info-row">🚌 <strong>撤退與交通：</strong>${peak.exit}</div>
       `;
 
-      updateSheetButton(isDone, "✓ 標記山峰為已登頂", "🏆 已登頂（點擊取消）");
+      updateSheetButton(isDone, "✓ 標記標高柱為已登頂", "🏆 已登頂（點擊取消）");
       map.flyTo([peak.lat - 0.012, peak.lng], 13, { duration: 0.5 });
       document.getElementById("info-sheet").classList.add("open");
     }
@@ -482,35 +643,36 @@
     function openTrailSheet(tr) {
       activeItem = { type: "trail", data: tr };
       const isDone = appState.completedTrails.includes(tr.id);
-      const peakNames = tr.keyPeaks.map(pid => PEAKS_DATA.find(p => p.id === pid)?.name).filter(Boolean).join("、") || "無主要標高柱";
 
-      document.getElementById("sheet-title").textContent = `${tr.trailName} · ${tr.section}`;
-      document.getElementById("sheet-badge").textContent = "四大遠足徑";
-      document.getElementById("sheet-subtitle").textContent = "官方長途遠足徑分段";
+      document.getElementById("sheet-title").textContent = tr.section || tr.trailName;
+      const badgeEl = document.getElementById("sheet-badge");
+      badgeEl.textContent = tr.trailName;
+      badgeEl.className = "peak-badge";
+      document.getElementById("sheet-subtitle").textContent = tr.trailGroup === "country" ? "官方郊遊徑支線" : "香港四大遠足徑分段";
 
-      document.getElementById("meta-1-label").textContent = "分段長度";
+      document.getElementById("meta-1-label").textContent = "路線長度";
       document.getElementById("meta-1-val").textContent = `${tr.distKm} km`;
-      document.getElementById("meta-2-label").textContent = "分段難度";
+      document.getElementById("meta-2-label").textContent = "路線難度";
       document.getElementById("meta-2-val").textContent = "★".repeat(tr.diff) + "☆".repeat(5 - tr.diff);
       document.getElementById("meta-3-label").textContent = "狀態";
       document.getElementById("meta-3-val").textContent = isDone ? "已完成" : "未完成";
 
       document.getElementById("sheet-body").innerHTML = `
-        <div class="info-row">⛰️ <strong>沿途主要山峰：</strong>${peakNames}</div>
-        <div class="info-row">🥾 <strong>路線特色：</strong>${tr.desc}</div>
+        <div class="info-row">🥾 <strong>路線詳情：</strong>${tr.desc}</div>
       `;
 
-      updateSheetButton(isDone, "✓ 標記此遠足徑分段為已完成", "🏆 已完成此分段（點擊取消）");
+      updateSheetButton(isDone, "✓ 標記此路線為已完成", "🏆 已完成此路線（點擊取消）");
       document.getElementById("info-sheet").classList.add("open");
     }
 
     function openChallengeSheet(ch) {
       activeItem = { type: "challenge", data: ch };
       const isDone = appState.completedChallenges.includes(ch.id);
-      const reqNames = ch.requiredPeaks.map(pid => PEAKS_DATA.find(p => p.id === pid)?.name).filter(Boolean).join(" → ");
 
       document.getElementById("sheet-title").textContent = ch.name;
-      document.getElementById("sheet-badge").textContent = ch.category;
+      const badgeEl = document.getElementById("sheet-badge");
+      badgeEl.textContent = ch.category;
+      badgeEl.className = "peak-badge";
       document.getElementById("sheet-subtitle").textContent = "香港經典考牌挑戰路線";
 
       document.getElementById("meta-1-label").textContent = "基準距離";
@@ -521,7 +683,6 @@
       document.getElementById("meta-3-val").textContent = "★".repeat(ch.diff);
 
       document.getElementById("sheet-body").innerHTML = `
-        <div class="info-row">🚩 <strong>途經關鍵山頭：</strong>${reqNames}</div>
         <div class="warning-box">⚠️ <strong>安全與考牌提示：</strong>${ch.warning}</div>
       `;
 
@@ -543,21 +704,27 @@
     function toggleCurrentItem() {
       if (!activeItem) return;
       const { type, data } = activeItem;
-      const listKey = type === "peak" ? "completedPeaks" : type === "trail" ? "completedTrails" : "completedChallenges";
-      const arr = appState[listKey];
+      const keyMap = {
+        hk100: "completedHk100",
+        peak: "completedPeaks",
+        trail: "completedTrails",
+        challenge: "completedChallenges"
+      };
+      const arr = appState[keyMap[type]];
       const idx = arr.indexOf(data.id);
 
       if (idx > -1) arr.splice(idx, 1);
       else arr.push(data.id);
 
       saveState();
-      if (type === "peak") openPeakSheet(data);
+      if (type === "hk100") openHk100Sheet(data);
+      else if (type === "peak") openPeakSheet(data);
       else if (type === "trail") openTrailSheet(data);
       else openChallengeSheet(data);
     }
 
     /**
-     * 6. GPX 匯入解析與雙重智能感應（山峰打卡 ＋ 考牌路線自動認證）
+     * 6. GPX 匯入解析與多重智能感應（香港百登 ＋ 標高柱 ＋ 考牌路線）
      */
     document.getElementById("gpx-input").addEventListener("change", function(e) {
       const file = e.target.files[0];
@@ -579,7 +746,7 @@
           let totalElevGain = 0;
           let startTime = null, endTime = null;
           const latlngs = [];
-          const touchedPeakIds = new Set();
+          const newlyUnlockedHk100 = [];
           const newlyUnlockedPeaks = [];
 
           for (let i = 0; i < trkpts.length; i++) {
@@ -604,27 +771,22 @@
               if (ele !== null && pEle !== null && ele > pEle) totalElevGain += (ele - pEle);
             }
 
-            // 感應途經的標高柱（65米內）
+            // 1) 感應香港百登名冊（65米內）
+            HK100_DATA.forEach(pk => {
+              if (!appState.completedHk100.includes(pk.id) && getDistanceMeters(lat, lng, pk.lat, pk.lng) <= 65) {
+                appState.completedHk100.push(pk.id);
+                newlyUnlockedHk100.push(pk.name);
+              }
+            });
+
+            // 2) 感應全港標高柱（65米內）
             PEAKS_DATA.forEach(peak => {
-              if (getDistanceMeters(lat, lng, peak.lat, peak.lng) <= 65) {
-                touchedPeakIds.add(peak.id);
-                if (!appState.completedPeaks.includes(peak.id)) {
-                  appState.completedPeaks.push(peak.id);
-                  newlyUnlockedPeaks.push(peak.name);
-                }
+              if (!appState.completedPeaks.includes(peak.id) && getDistanceMeters(lat, lng, peak.lat, peak.lng) <= 65) {
+                appState.completedPeaks.push(peak.id);
+                newlyUnlockedPeaks.push(peak.name);
               }
             });
           }
-
-          // 檢查本次 GPX 是否同時吻合任何「考牌路線」的所有關鍵山峰
-          const newlyUnlockedChallenges = [];
-          CHALLENGE_DATA.forEach(ch => {
-            const allHit = ch.requiredPeaks.every(reqId => touchedPeakIds.has(reqId));
-            if (allHit && !appState.completedChallenges.includes(ch.id)) {
-              appState.completedChallenges.push(ch.id);
-              newlyUnlockedChallenges.push(ch.name);
-            }
-          });
 
           const distKm = totalDistMeters / 1000;
           const speedKmh = (startTime && endTime && endTime > startTime)
@@ -648,8 +810,8 @@
 
           let msg = `✅ GPX 匯入完成：${file.name}\n• 總距離：${distKm.toFixed(2)} km\n• 累積爬升：${Math.round(totalElevGain)} m`;
           if (speedKmh > 0) msg += `\n• 平均步速：${speedKmh.toFixed(2)} km/h`;
-          if (newlyUnlockedPeaks.length) msg += `\n\n▲ 解鎖山峰：${newlyUnlockedPeaks.join("、")}`;
-          if (newlyUnlockedChallenges.length) msg += `\n\n🔥 考牌通過認證：【${newlyUnlockedChallenges.join("、")}】！`;
+          if (newlyUnlockedHk100.length) msg += `\n\n🏔️ 解鎖香港百登：${newlyUnlockedHk100.join("、")}`;
+          if (newlyUnlockedPeaks.length) msg += `\n▲ 解鎖標高柱：${newlyUnlockedPeaks.join("、")}`;
           alert(msg);
         } catch {
           alert("解析 GPX 失敗，請確認檔案格式正確。");
@@ -711,7 +873,7 @@
       });
       if (!nearest) return "-- °C";
       const isHigh = nearest.place === "大帽山" || nearest.place === "昂坪";
-      const est = (nearest.value - (isHigh ? 0 : (peak.height / 100) * 0.6)).toFixed(1);
+      const est = (nearest.value - (isHigh ? 0 : ((peak.height || 0) / 100) * 0.6)).toFixed(1);
       return `${est}°C (${nearest.place})`;
     }
 
@@ -738,27 +900,25 @@
      * 8. 成就統計與 JSON 備份還原
      */
     const ACHIEVEMENTS = [
-      { title: "初試啼聲", desc: "登頂首座香港山峰", check: s => s.completedPeaks.length >= 1 },
-      { title: "香港三尖制霸", desc: "征服蚺蛇尖、釣魚翁、青山", check: s => ["p012", "p018", "p020"].every(id => s.completedPeaks.includes(id)) },
-      { title: "九百米俱樂部", desc: "登頂大帽山與鳳凰山", check: s => ["p001", "p002"].every(id => s.completedPeaks.includes(id)) },
-      { title: "四徑行者", desc: "完成至少 3 個四徑分段", check: s => s.completedTrails.length >= 3 },
-      { title: "考牌達人", desc: "通過至少 2 條考牌路線", check: s => s.completedChallenges.length >= 2 },
-      { title: "二十岳達成", desc: "累積完成 20 座山峰", check: s => s.completedPeaks.length >= 20 }
+      { title: "百登啟程", desc: "完成首座香港百登山峰", check: s => s.completedHk100.length >= 1 },
+      { title: "十登達成", desc: "完成 10 座香港百登山峰", check: s => s.completedHk100.length >= 10 },
+      { title: "半百制霸", desc: "完成 50 座香港百登山峰", check: s => s.completedHk100.length >= 50 },
+      { title: "香港百登完登", desc: "制霸全部 100 座香港百登名冊", check: s => s.completedHk100.length >= 100 },
+      { title: "四徑行者", desc: "完成至少 5 個遠足徑分段", check: s => s.completedTrails.length >= 5 },
+      { title: "考牌達人", desc: "通過至少 2 條經典考牌路線", check: s => s.completedChallenges.length >= 2 }
     ];
 
     function updateDashboard() {
-      const totalP = PEAKS_DATA.length || 1;
-      const doneP = appState.completedPeaks.length;
-      document.getElementById("top-count").textContent = doneP;
+      const done100 = appState.completedHk100.length;
+      document.getElementById("top-hk100-count").textContent = done100;
+      document.getElementById("top-count").textContent = appState.completedPeaks.length;
       document.getElementById("top-total").textContent = PEAKS_DATA.length;
-      document.getElementById("top-ch-count").textContent = appState.completedChallenges.length;
-      document.getElementById("top-ch-total").textContent = CHALLENGE_DATA.length;
-      document.getElementById("top-progress").style.width = `${(doneP / totalP) * 100}%`;
+      document.getElementById("top-progress").style.width = `${(done100 / 100) * 100}%`;
     }
 
     function openStatsModal() {
+      document.getElementById("stat-hk100").textContent = `${appState.completedHk100.length} / 100 座`;
       document.getElementById("stat-peaks").textContent = `${appState.completedPeaks.length} / ${PEAKS_DATA.length} 座`;
-      document.getElementById("stat-trails").textContent = `${appState.completedTrails.length} / ${TRAILS_4_DATA.length} 段`;
 
       const totalDist = appState.gpxLogs.reduce((acc, g) => acc + g.distKm, 0);
       const validSpeeds = appState.gpxLogs.filter(g => g.speedKmh > 0);
@@ -797,7 +957,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `hk-hiking-atlas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `hk100-hiking-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -809,8 +969,14 @@
       reader.onload = function(evt) {
         try {
           const parsed = JSON.parse(evt.target.result);
-          if (Array.isArray(parsed.completedPeaks)) {
-            appState = parsed;
+          if (Array.isArray(parsed.completedHk100) || Array.isArray(parsed.completedPeaks)) {
+            appState = {
+              completedHk100: parsed.completedHk100 || [],
+              completedPeaks: parsed.completedPeaks || [],
+              completedTrails: parsed.completedTrails || [],
+              completedChallenges: parsed.completedChallenges || [],
+              gpxLogs: parsed.gpxLogs || []
+            };
             saveState();
             openStatsModal();
             alert("✅ 備份還原成功！");
