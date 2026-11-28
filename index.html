@@ -97,7 +97,7 @@
 
     /* ================= 連走規劃懸浮工作列 ================= */
     .planner-bar {
-      position: absolute; top: calc(var(--safe-top) + 78px); left: 10px; right: 10px; max-width: 375px; z-index: 1020;
+      position: absolute; top: calc(var(--safe-top) + 78px); left: 10px; right: 10px; max-width: 390px; z-index: 1020;
       background: #0f172a; color: #ffffff; padding: 12px 14px; border-radius: 14px;
       box-shadow: var(--shadow-lg); display: none;
     }
@@ -114,6 +114,13 @@
     }
     .junction-node.selected {
       background: #f59e0b; border-color: #ffffff; transform: scale(1.35);
+    }
+    .custom-pin-node {
+      width: 18px; height: 18px; border-radius: 50%;
+      background: #f59e0b; border: 2.5px solid #ffffff;
+      color: #0f172a; font-size: 10px; font-weight: 900;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
     }
 
     /* ================= 圖層複選與底圖切換面板 ================= */
@@ -193,13 +200,17 @@
       border-radius: 50%; background: #e11d48; border: 2px solid #ffffff;
       color: #ffffff; font-size: 14px; box-shadow: 0 2px 6px rgba(225, 29, 72, 0.45);
     }
+    .seasonal-marker.sun {
+      background: #ea580c;
+      box-shadow: 0 2px 6px rgba(234, 88, 12, 0.48);
+    }
 
     .post-badge {
       background: rgba(255, 255, 255, 0.94); border: 1px solid #94a3b8; color: #334155;
       font-size: 9.5px; font-weight: 700; padding: 1px 4px; border-radius: 4px; white-space: nowrap;
     }
 
-    /* ================= 兩段式可拖曳底部資訊抽屜（展開時保留上方 40% 地圖視野以便連動海拔剖面圖） ================= */
+    /* ================= 兩段式可拖曳底部資訊抽屜 ================= */
     .bottom-sheet {
       position: fixed; bottom: 0; left: 0; right: 0; z-index: 1500; background: #ffffff;
       border-top-left-radius: 22px; border-top-right-radius: 22px; box-shadow: 0 -10px 30px rgba(15, 23, 42, 0.25);
@@ -237,6 +248,7 @@
     .circle-icon-close { background: #fee2e2; color: #b91c1c; }
 
     .meta-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+    .meta-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
     .meta-box { background: #f8fafc; padding: 7px 6px; border-radius: 10px; border: 1px solid #f1f5f9; }
     .meta-label { font-size: 10px; color: var(--text-sub); }
     .meta-val { font-size: 12px; font-weight: 800; margin-top: 2px; }
@@ -265,6 +277,10 @@
     .date-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
     .date-chip { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; display: inline-flex; align-items: center; gap: 4px; }
     .note-input { width: 100%; border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 9px; font-size: 12.5px; margin-top: 4px; }
+
+    .edit-override-box {
+      background: #f0f9ff; border: 1px dashed #7dd3fc; border-radius: 12px; padding: 10px; margin-top: 10px;
+    }
 
     .btn-check {
       width: 100%; margin-top: 12px; padding: 12px; font-size: 14px; border-radius: 12px; border: none;
@@ -326,7 +342,7 @@
       </div>
       <div class="weather-strip mobile-collapsed" id="global-weather-strip">
         <div class="w-slot">現在<strong>--°C</strong></div>
-        <div class="w-slot">+3h<strong>--°C</strong></div>
+        <div class="w-slot">未來6h<strong>--°C</strong></div>
         <div class="w-slot">今日<strong>--°C</strong></div>
         <div class="w-slot">明日<strong>--°C</strong></div>
       </div>
@@ -375,10 +391,11 @@
   <!-- 連走行程規劃懸浮面板 -->
   <div class="planner-bar" id="planner-bar">
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <strong style="font-size:13px;">🧭 山徑連走規劃（點擊山峰或藍色路口節點）</strong>
+      <strong style="font-size:13px;">🧭 連走規劃（點擊山峰、藍色路口或任意地圖點）</strong>
       <button style="background:none; border:none; color:#94a3b8; font-size:16px; cursor:pointer;" onclick="togglePlannerMode()">✕</button>
     </div>
-    <div class="planner-list" id="planner-peaks-list">請在地圖上依序點擊 2 個或以上「山峰」或「藍色路口/出入口節點」，系統只沿真實山徑網格尋路...</div>
+    <div style="font-size:11px; color:#93c5fd; margin-top:3px;">💡 可點擊山峰、藍色路口節點，或直接點擊地圖任意位置（自動吸附最近山徑或建立自訂中間點）</div>
+    <div class="planner-list" id="planner-peaks-list">請在地圖上依序點擊 2 個或以上節點以規劃路線...</div>
     <div class="planner-stats">
       <span>距離：<strong id="plan-dist">0.0 km</strong></span>
       <span>爬升：<strong id="plan-elev">0 m</strong></span>
@@ -387,7 +404,7 @@
     <div class="planner-btns">
       <button class="p-btn" style="background:#475569; color:#fff;" onclick="undoPlannerPoint()">↩️ 復原</button>
       <button class="p-btn" style="background:#334155; color:#fff;" onclick="clearPlanner()">清空</button>
-      <button class="p-btn" style="background:#0284c7; color:#fff;" onclick="showPlannerDetail()">指引/補給</button>
+      <button class="p-btn" style="background:#0284c7; color:#fff;" onclick="showPlannerDetail()">詳情/海拔圖</button>
       <button class="p-btn" style="background:#059669; color:#fff;" onclick="exportPlannerGPX()">匯出 GPX</button>
     </div>
   </div>
@@ -410,7 +427,7 @@
       <option value="esri_hillshade">🏔️ 立體山脈陰影地形底圖</option>
     </select>
 
-    <div class="layer-section-title">山峰名冊與季節賞景</div>
+    <div class="layer-section-title">山峰名冊、日出日落與季節賞景</div>
     <label class="toggle-row">
       <span><i class="legend-dot" style="background:#059669;"></i>香港百登 (100座)</span>
       <input type="checkbox" id="toggle-hk100" checked onchange="syncLayers()" />
@@ -420,7 +437,7 @@
       <input type="checkbox" id="toggle-peaks" onchange="syncLayers()" />
     </label>
     <label class="toggle-row">
-      <span><i class="legend-dot" style="background:#e11d48;"></i>🌸 季節限定賞景熱點</span>
+      <span><i class="legend-dot" style="background:#e11d48;"></i>🌅 季節賞景 / 日出日落熱點</span>
       <input type="checkbox" id="toggle-seasonal" checked onchange="syncLayers()" />
     </label>
 
@@ -476,18 +493,21 @@
       <option value="long">10 km 以上</option>
     </select>
     <select id="time-filter" class="filter-select" onchange="syncFilterControls('time', this.value)">
-      <option value="all">⏱️ 預計時長：全部</option>
-      <option value="2h">2 小時內</option>
-      <option value="4h">2 - 4 小時</option>
-      <option value="4h+">4 小時以上</option>
+      <option value="all">⏱️ 路線時長：全部</option>
+      <option value="3h">3 小時內</option>
+      <option value="5h">3 - 5 小時</option>
+      <option value="5h+">5 小時以上</option>
     </select>
     <select id="season-filter" class="filter-select" onchange="syncFilterControls('season', this.value)">
-      <option value="current">🌸 季節：當季推薦</option>
-      <option value="all">全年賞景</option>
-      <option value="春季">春季 (1-3月)</option>
-      <option value="夏季">夏季 (5-9月)</option>
-      <option value="秋季">秋季 (10-12月)</option>
-      <option value="冬季">冬季 (12-2月)</option>
+      <option value="current">🌸 賞景/日出日落：當季推薦</option>
+      <option value="all">全部賞景及日出日落</option>
+      <option value="sunrise_sunset">🌅 全部日出／日落觀景線</option>
+      <option value="sunrise">🌅 日出推薦路線</option>
+      <option value="sunset">🌇 日落推薦路線</option>
+      <option value="春季">🌸 春季賞花 (1-3月)</option>
+      <option value="夏季">🌿 夏季賞景 (5-9月)</option>
+      <option value="秋季">🌾 秋季芒草紅葉 (10-12月)</option>
+      <option value="冬季">❄️ 冬季賞景 (12-2月)</option>
     </select>
   </div>
 
@@ -499,7 +519,7 @@
         <button class="circle-icon-btn" onclick="closeMobileFilterModal()">✕</button>
       </div>
 
-      <div class="layer-section-title">登頂狀態與體能難度</div>
+      <div class="layer-section-title">登頂狀態與體能難度（難度僅篩選路線）</div>
       <div class="chip-grid" id="m-diff-chips">
         <div class="m-chip active" data-val="all" onclick="setDiffFilter('all')">全部顯示</div>
         <div class="m-chip" data-val="unclimbed" onclick="setDiffFilter('unclimbed')">未登頂</div>
@@ -509,7 +529,7 @@
         <div class="m-chip" data-val="hard" onclick="setDiffFilter('hard')">難行 (4-5★)</div>
       </div>
 
-      <div class="layer-section-title">路線距離 (KM)</div>
+      <div class="layer-section-title">路線距離（僅顯示路線）</div>
       <div class="chip-grid" id="m-dist-chips">
         <div class="m-chip active" data-val="all" onclick="syncFilterControls('dist', 'all')">不限距離</div>
         <div class="m-chip" data-val="short" onclick="syncFilterControls('dist', 'short')">5 km 以下</div>
@@ -517,29 +537,32 @@
         <div class="m-chip" data-val="long" onclick="syncFilterControls('dist', 'long')">10 km 以上</div>
       </div>
 
-      <div class="layer-section-title">預計行程時長</div>
+      <div class="layer-section-title">路線預計時長（僅顯示路線）</div>
       <div class="chip-grid" id="m-time-chips">
         <div class="m-chip active" data-val="all" onclick="syncFilterControls('time', 'all')">不限時長</div>
-        <div class="m-chip" data-val="2h" onclick="syncFilterControls('time', '2h')">2 小時內</div>
-        <div class="m-chip" data-val="4h" onclick="syncFilterControls('time', '4h')">2 - 4 小時</div>
-        <div class="m-chip" data-val="4h+" onclick="syncFilterControls('time', '4h+')">4 小時以上</div>
+        <div class="m-chip" data-val="3h" onclick="syncFilterControls('time', '3h')">3 小時內</div>
+        <div class="m-chip" data-val="5h" onclick="syncFilterControls('time', '5h')">3 - 5 小時</div>
+        <div class="m-chip" data-val="5h+" onclick="syncFilterControls('time', '5h+')">5 小時以上</div>
       </div>
 
-      <div class="layer-section-title">季節賞景熱點</div>
+      <div class="layer-section-title">季節賞景與日出日落熱點</div>
       <div class="chip-grid" id="m-season-chips">
         <div class="m-chip active" data-val="current" onclick="syncFilterControls('season', 'current')">🌸 當季推薦</div>
-        <div class="m-chip" data-val="all" onclick="syncFilterControls('season', 'all')">全年顯示</div>
-        <div class="m-chip" data-val="春季" onclick="syncFilterControls('season', '春季')">春季 (1-3月)</div>
-        <div class="m-chip" data-val="夏季" onclick="syncFilterControls('season', '夏季')">夏季 (5-9月)</div>
-        <div class="m-chip" data-val="秋季" onclick="syncFilterControls('season', '秋季')">秋季 (10-12月)</div>
-        <div class="m-chip" data-val="冬季" onclick="syncFilterControls('season', '冬季')">冬季 (12-2月)</div>
+        <div class="m-chip" data-val="all" onclick="syncFilterControls('season', 'all')">全部顯示</div>
+        <div class="m-chip" data-val="sunrise_sunset" onclick="syncFilterControls('season', 'sunrise_sunset')">🌅 日出／日落線</div>
+        <div class="m-chip" data-val="sunrise" onclick="syncFilterControls('season', 'sunrise')">🌅 日出推薦</div>
+        <div class="m-chip" data-val="sunset" onclick="syncFilterControls('season', 'sunset')">🌇 日落推薦</div>
+        <div class="m-chip" data-val="春季" onclick="syncFilterControls('season', '春季')">🌸 春季 (1-3月)</div>
+        <div class="m-chip" data-val="夏季" onclick="syncFilterControls('season', '夏季')">🌿 夏季 (5-9月)</div>
+        <div class="m-chip" data-val="秋季" onclick="syncFilterControls('season', '秋季')">🌾 秋季 (10-12月)</div>
+        <div class="m-chip" data-val="冬季" onclick="syncFilterControls('season', '冬季')">❄️ 冬季 (12-2月)</div>
       </div>
 
       <button class="btn-check" style="margin-top:6px;" onclick="closeMobileFilterModal()">套用並返回地圖</button>
     </div>
   </div>
 
-  <!-- 兩段式可拖曳底部資訊抽屜（展開時上方保留地圖可視區，方便滑動海拔剖面圖連動紅點） -->
+  <!-- 兩段式可拖曳底部資訊抽屜 -->
   <div class="bottom-sheet" id="info-sheet">
     <div class="sheet-fixed-top" id="sheet-drag-zone">
       <div class="sheet-drag-zone" onclick="toggleSheetHeight()">
@@ -563,20 +586,20 @@
     </div>
 
     <div class="sheet-scroll-body">
-      <div class="meta-grid">
-        <div class="meta-box">
+      <div class="meta-grid" id="meta-grid-container">
+        <div class="meta-box" id="meta-box-1">
           <div class="meta-label" id="meta-1-label">海拔 / 距離</div>
           <div class="meta-val" id="meta-1-val">--</div>
         </div>
-        <div class="meta-box">
+        <div class="meta-box" id="meta-box-2">
           <div class="meta-label" id="meta-2-label">體能難度</div>
           <div class="meta-val" id="meta-2-val">--</div>
         </div>
-        <div class="meta-box">
+        <div class="meta-box" id="meta-box-3">
           <div class="meta-label" id="meta-3-label">風景指數</div>
           <div class="meta-val" id="meta-3-val">--</div>
         </div>
-        <div class="meta-box">
+        <div class="meta-box" id="meta-box-4">
           <div class="meta-label" id="meta-4-label">日落 / 需時</div>
           <div class="meta-val" id="meta-4-val">--</div>
         </div>
@@ -601,9 +624,24 @@
       <div class="terrain-tags" id="sheet-terrains"></div>
       <div id="sheet-body"></div>
 
+      <!-- 內建直接補充／編輯資料區塊（無需改 Code，儲存於本機並可一鍵匯出/同步） -->
+      <div id="custom-facility-editor" style="display:none; margin-top:8px;">
+        <button class="mini-link" onclick="toggleFacilityEditForm()" id="toggle-edit-facility-btn">✏️ 補充或修改此路線的交通／補給／廁所資料</button>
+        <div class="edit-override-box" id="facility-edit-form" style="display:none;">
+          <div style="font-size:11.5px; font-weight:800; color:#0369a1; margin-bottom:6px;">📝 自訂資料補充（即時生效，並隨 JSON 備份匯出）</div>
+          <input type="text" id="edit-transport-input" class="note-input" placeholder="出入口與交通（例如：大埔墟站乘 20R 小巴）" />
+          <input type="text" id="edit-supply-input" class="note-input" placeholder="補給位置（例如：烏蛟騰茶座 / 無補給）" />
+          <input type="text" id="edit-toilet-input" class="note-input" placeholder="廁所位置（例如：起點公廁 / 旱廁）" />
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <button onclick="saveCustomFacilityOverride()" style="flex:1; background:#0284c7; color:#fff; border:none; padding:6px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">💾 儲存補充資料</button>
+            <button onclick="toggleFacilityEditForm()" style="background:#e2e8f0; color:#334155; border:none; padding:6px 10px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">取消</button>
+          </div>
+        </div>
+      </div>
+
       <div class="elev-box" id="elev-profile-box" style="display:none;">
         <div style="display:flex; justify-content:space-between; font-size:11px; color:#475569; margin-bottom:4px;">
-          <span>⛰️ 路線海拔剖面圖（左右滑動同步地圖位置）</span>
+          <span>⛰️ 路線海拔圖（左右滑動同步地圖位置）</span>
           <span id="elev-hover-info">--</span>
         </div>
         <canvas id="elev-canvas" width="520" height="95"></canvas>
@@ -777,11 +815,14 @@
 
       <!-- 我的 GPX 頁 -->
       <div id="roster-page-gpx" style="display:none;">
-        <div style="font-size:12px;color:#64748b;margin-bottom:8px;">匯入的 GPX 會出現在此。可改名、選擇是否顯示於地圖。Garmin 請先匯出 GPX 再由此匯入。</div>
-        <label class="btn" style="width:100%;justify-content:center;margin-bottom:10px;">
-          ＋ 匯入 GPX 檔
-          <input type="file" class="gpx-file-input" accept=".gpx,application/gpx+xml" style="display:none" />
-        </label>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px;">匯入的 GPX 會出現在此。可改名、選擇是否顯示於地圖或匯出已更新資料庫 JSON。</div>
+        <div style="display:flex; gap:8px; margin-bottom:10px;">
+          <label class="btn" style="flex:1;justify-content:center;">
+            ＋ 匯入 GPX 檔
+            <input type="file" class="gpx-file-input" accept=".gpx,application/gpx+xml" style="display:none" />
+          </label>
+          <button class="btn" style="flex:1;justify-content:center;" onclick="exportMergedTrailsJson()">⬇️ 匯出已補充路線庫 JSON</button>
+        </div>
         <div style="max-height:48vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
           <table class="roster-table">
             <thead>
@@ -946,8 +987,10 @@
       peakMemos: {},
       completedTrails: [],
       completedChallenges: [],
-      gpxLogs: []
+      gpxLogs: [],
+      customOverrides: {}
     };
+    if (!appState.customOverrides) appState.customOverrides = {};
 
     function isPeakDone(id) {
       return Array.isArray(appState.climbDates[id]) && appState.climbDates[id].length > 0;
@@ -969,6 +1012,12 @@
         return `${Math.max(5, Math.round(h * 60))} 分鐘`;
       }
       return `${Number(h.toFixed(1))} 小時`;
+    }
+
+    function matchRegionStrict(peakRegion, filterRegion) {
+      if (!filterRegion || filterRegion === "all") return true;
+      const prefix = String(peakRegion || "").split("·")[0].trim();
+      return prefix === filterRegion;
     }
 
     /**
@@ -1028,9 +1077,9 @@
     };
 
     /**
-     * 3. 真實拓撲山徑網格（僅在真實路線交匯處 <= 45m 連接，絕不跨山谷/懸崖亂連直線）
+     * 3. 真實拓撲山徑網格（支援山峰、藍色路口節點、以及點擊地圖任意位置吸附/自訂中間點）
      */
-    let trailGraphNodes = []; // { lat, lng, trails: Set, isJunction: bool, label: string }
+    let trailGraphNodes = [];
     let trailGraphAdj = [];
 
     function buildTrailRoutingGraph() {
@@ -1078,7 +1127,6 @@
               trailGraphNodes[prevIdx].lat, trailGraphNodes[prevIdx].lng,
               trailGraphNodes[nodeIdx].lat, trailGraphNodes[nodeIdx].lng
             );
-            // 避免因錯誤跳點產生超過 600m 的假邊
             if (w <= 600) {
               trailGraphAdj[prevIdx].push({ to: nodeIdx, w, trailName: tr.name });
               trailGraphAdj[nodeIdx].push({ to: prevIdx, w, trailName: tr.name });
@@ -1088,7 +1136,6 @@
         }
       });
 
-      // 僅連接真正緊鄰的路口（<= 55m，例如馬路對面或涼亭交匯處）
       for (let i = 0; i < trailGraphNodes.length; i++) {
         for (let j = i + 1; j < trailGraphNodes.length; j++) {
           const d = getDistanceMeters(trailGraphNodes[i].lat, trailGraphNodes[i].lng, trailGraphNodes[j].lat, trailGraphNodes[j].lng);
@@ -1131,10 +1178,8 @@
       const visited = new Uint8Array(n);
       distArr[start.idx] = 0;
 
-      // Min-heap priority queue for fast exact Dijkstra over full graph
       const heap = [[0, start.idx]];
       while (heap.length > 0) {
-        // pop min
         let minPos = 0;
         for (let k = 1; k < heap.length; k++) {
           if (heap[k][0] < heap[minPos][0]) minPos = k;
@@ -1201,6 +1246,16 @@
       return [];
     }
 
+    function applyCustomOverrides() {
+      const ov = appState.customOverrides || {};
+      TRAILS_4_DATA.forEach(tr => {
+        if (ov[tr.id]) Object.assign(tr, ov[tr.id]);
+      });
+      CHALLENGE_DATA.forEach(ch => {
+        if (ov[ch.id]) Object.assign(ch, ov[ch.id]);
+      });
+    }
+
     async function loadDatabases() {
       HK100_DATA = await fetchFirstAvailable(["./hk100_peaks_v2_clean.json", "./hk100_peaks_v2.json", "./hk100_peaks.json"]);
       PEAKS_DATA = await fetchFirstAvailable(["./peaks_v2_clean.json", "./peaks_v2.json", "./peaks.json"]);
@@ -1216,6 +1271,7 @@
         !String(p.trailName || "").includes("越野單車")
       );
 
+      applyCustomOverrides();
       buildTrailRoutingGraph();
       updateDashboard();
       renderAllLayers();
@@ -1223,12 +1279,22 @@
     }
 
     /**
-     * 4. 篩選狀態同步
+     * 4. 篩選狀態同步（篩選時長/距離/路線難度時，只顯示路線，隱藏無距離/時長屬性的山峰與標高柱）
      */
     let currentFilter = "all";
     let currentDistFilter = "all";
     let currentTimeFilter = "all";
     let currentSeasonFilter = "current";
+
+    function isRouteOnlyFilterActive() {
+      return (
+        currentTimeFilter !== "all" ||
+        currentDistFilter !== "all" ||
+        currentFilter === "easy" ||
+        currentFilter === "medium" ||
+        currentFilter === "hard"
+      );
+    }
 
     function setDiffFilter(val) {
       currentFilter = val;
@@ -1268,34 +1334,17 @@
     function openMobileFilterModal() { document.getElementById("mobile-filter-modal").classList.add("open"); }
     function closeMobileFilterModal() { document.getElementById("mobile-filter-modal").classList.remove("open"); }
 
-    function getPeakEstStats(pk) {
-      const h = pk.height || 300;
-      const diff = pk.diff || 2.5;
-      const estDistKm = Number(Math.max(2.0, (h / 130) + (diff * 0.7)).toFixed(1));
-      const estHours = Number(Math.max(0.8, (estDistKm / 3.0) + (h / 650)).toFixed(1));
-      return { estDistKm, estHours };
-    }
-
     function passPeakFilter(pk, isDone) {
-      const diff = pk.diff || 2.5;
+      // 若已選「時長 / 距離 / 路線難度」篩選條件，則只顯示路線，不顯示獨立山峰或標高柱
+      if (isRouteOnlyFilterActive()) return false;
       if (currentFilter === "completed" && !isDone) return false;
       if (currentFilter === "unclimbed" && isDone) return false;
-      if (currentFilter === "easy" && diff > 2.0) return false;
-      if (currentFilter === "medium" && (diff < 2.5 || diff > 3.5)) return false;
-      if (currentFilter === "hard" && diff < 4.0) return false;
-
-      const { estDistKm, estHours } = getPeakEstStats(pk);
-      if (currentDistFilter === "short" && estDistKm >= 5) return false;
-      if (currentDistFilter === "mid" && (estDistKm < 5 || estDistKm > 10)) return false;
-      if (currentDistFilter === "long" && estDistKm <= 10) return false;
-
-      if (currentTimeFilter === "2h" && estHours > 2.0) return false;
-      if (currentTimeFilter === "4h" && (estHours <= 2.0 || estHours > 4.0)) return false;
-      if (currentTimeFilter === "4h+" && estHours <= 4.0) return false;
       return true;
     }
 
-    function passRouteFilter(distKm, estHours, diff) {
+    function passRouteFilter(distKm, estHours, diff, isDone) {
+      if (currentFilter === "completed" && !isDone) return false;
+      if (currentFilter === "unclimbed" && isDone) return false;
       if (currentFilter === "easy" && diff > 2.0) return false;
       if (currentFilter === "medium" && (diff < 2.5 || diff > 3.5)) return false;
       if (currentFilter === "hard" && diff < 4.0) return false;
@@ -1304,9 +1353,9 @@
       if (currentDistFilter === "mid" && (distKm < 5 || distKm > 10)) return false;
       if (currentDistFilter === "long" && distKm <= 10) return false;
 
-      if (currentTimeFilter === "2h" && estHours > 2.0) return false;
-      if (currentTimeFilter === "4h" && (estHours <= 2.0 || estHours > 4.0)) return false;
-      if (currentTimeFilter === "4h+" && estHours <= 4.0) return false;
+      if (currentTimeFilter === "3h" && estHours > 3.0) return false;
+      if (currentTimeFilter === "5h" && (estHours <= 3.0 || estHours > 5.0)) return false;
+      if (currentTimeFilter === "5h+" && estHours <= 5.0) return false;
       return true;
     }
 
@@ -1317,7 +1366,7 @@
     }
 
     /**
-     * 5. 渲染所有圖層（移除重複 touchend 以防手機拖曳地圖誤觸）
+     * 5. 渲染所有圖層
      */
     function addInteractivePolyline(coords, styleOpts, targetGroup, onClickFn) {
       if (!Array.isArray(coords) || coords.length < 2) return;
@@ -1343,6 +1392,10 @@
 
       const fire = function(e) {
         if (e) L.DomEvent.stop(e);
+        if (plannerMode && e && e.latlng) {
+          addCustomMapClickPoint(e.latlng);
+          return;
+        }
         onClickFn(e && e.latlng ? e.latlng : null);
       };
 
@@ -1363,8 +1416,9 @@
           iconSize: [32, 32], iconAnchor: [16, 16]
         });
         const marker = L.marker([pk.lat, pk.lng], { icon });
-        marker.on("click", () => {
-          if (plannerMode) addPointToPlanner({ id: pk.id, name: pk.name, lat: pk.lat, lng: pk.lng, height: pk.height, diff: pk.diff, scenery: pk.scenery, terrain: pk.terrain, transport: pk.transport, supplyToilet: pk.supplyToilet });
+        marker.on("click", (e) => {
+          if (e) L.DomEvent.stop(e);
+          if (plannerMode) addPointToPlanner({ id: pk.id, name: pk.name, lat: pk.lat, lng: pk.lng, height: pk.height });
           else openPeakDetail(pk, true);
         });
         layers.hk100.addLayer(marker);
@@ -1382,8 +1436,9 @@
           iconSize: [26, 26], iconAnchor: [13, 13]
         });
         const marker = L.marker([peak.lat, peak.lng], { icon });
-        marker.on("click", () => {
-          if (plannerMode) addPointToPlanner({ id: peak.id, name: peak.name, lat: peak.lat, lng: peak.lng, height: peak.height, diff: peak.diff, scenery: peak.scenery, terrain: peak.terrain, transport: peak.transport, supplyToilet: peak.supplyToilet });
+        marker.on("click", (e) => {
+          if (e) L.DomEvent.stop(e);
+          if (plannerMode) addPointToPlanner({ id: peak.id, name: peak.name, lat: peak.lat, lng: peak.lng, height: peak.height });
           else openPeakDetail(peak, false);
         });
         layers.peaks.addLayer(marker);
@@ -1392,16 +1447,27 @@
       layers.seasonal.clearLayers();
       const curMonth = new Date().getMonth() + 1;
       SEASONAL_DATA.forEach(sp => {
-        if (currentSeasonFilter === "current" && !sp.months.includes(curMonth)) return;
-        if (currentSeasonFilter !== "all" && currentSeasonFilter !== "current" && sp.season !== currentSeasonFilter) return;
+        const isSun = sp.spotType === "sunrise_sunset";
+        if (currentSeasonFilter === "sunrise_sunset" && !isSun) return;
+        if (currentSeasonFilter === "sunrise" && (!isSun || !String(sp.sunType || "").includes("日出"))) return;
+        if (currentSeasonFilter === "sunset" && (!isSun || !String(sp.sunType || "").includes("日落"))) return;
+        if (currentSeasonFilter === "current") {
+          if (!isSun && !sp.months.includes(curMonth)) return;
+        } else if (!["all", "sunrise_sunset", "sunrise", "sunset"].includes(currentSeasonFilter)) {
+          if (isSun || sp.season !== currentSeasonFilter) return;
+        }
 
+        const emoji = isSun ? (String(sp.sunType || "").includes("日落") && !String(sp.sunType || "").includes("日出") ? "🌇" : "🌅") : "🌸";
         const icon = L.divIcon({
           className: "",
-          html: `<div class="seasonal-marker" title="${sp.name}">🌸</div>`,
+          html: `<div class="seasonal-marker ${isSun ? "sun" : ""}" title="${sp.name}">${emoji}</div>`,
           iconSize: [32, 32], iconAnchor: [16, 16]
         });
         const marker = L.marker([sp.lat, sp.lng], { icon });
-        marker.on("click", () => openSeasonalSheet(sp));
+        marker.on("click", (e) => {
+          if (e) L.DomEvent.stop(e);
+          openSeasonalSheet(sp);
+        });
         layers.seasonal.addLayer(marker);
       });
 
@@ -1409,10 +1475,10 @@
       TRAILS_4_DATA.forEach(tr => {
         if (String(tr.id || "").startsWith("mb_") || String(tr.trailName || "").includes("越野單車")) return;
         const estH = tr.estHours !== undefined ? tr.estHours : Number((tr.distKm / 3.2).toFixed(2));
-        if (!passRouteFilter(tr.distKm, estH, tr.diff)) return;
+        const isDone = appState.completedTrails.includes(tr.id);
+        if (!passRouteFilter(tr.distKm, estH, tr.diff, isDone)) return;
 
         const group = layers[tr.trailGroup] ? tr.trailGroup : "country";
-        const isDone = appState.completedTrails.includes(tr.id);
         addInteractivePolyline(tr.coords, {
           color: tr.color || (group === "ancient" ? "#9333ea" : "#0d9488"),
           weight: isDone ? 6 : (group === "country" ? 3 : 4),
@@ -1423,9 +1489,9 @@
       layers.challenge.clearLayers();
       CHALLENGE_DATA.forEach(ch => {
         const estH = ch.estHours || Number((ch.distKm / 2.6).toFixed(1));
-        if (!passRouteFilter(ch.distKm, estH, ch.diff)) return;
-
         const isDone = appState.completedChallenges.includes(ch.id);
+        if (!passRouteFilter(ch.distKm, estH, ch.diff, isDone)) return;
+
         addInteractivePolyline(ch.coords, {
           color: isDone ? "#d97706" : "#dc2626",
           weight: 4,
@@ -1480,12 +1546,7 @@
             name: label,
             lat: node.lat,
             lng: node.lng,
-            height: 200,
-            diff: 2.5,
-            scenery: 4.0,
-            terrain: ["山徑路口"],
-            transport: "請參考鄰近路線出入口交通",
-            supplyToilet: "補給：沒有資料 / 待補；廁所：沒有資料 / 待補"
+            height: estimatePointElevation(node.lat, node.lng)
           });
         });
         layers.plannerNodes.addLayer(m);
@@ -1496,6 +1557,39 @@
       renderVisiblePosts();
       renderPlannerJunctionNodes();
     });
+
+    // 點擊地圖任意位置（在連走規劃模式下可自訂中間點／自動吸附附近山徑節點）
+    map.on("click", (e) => {
+      if (!plannerMode || !e || !e.latlng) return;
+      addCustomMapClickPoint(e.latlng);
+    });
+
+    function addCustomMapClickPoint(latlng) {
+      const { lat, lng } = latlng;
+      const nearNode = findNearestGraphNode(lat, lng, 180);
+      if (nearNode.idx >= 0) {
+        const node = trailGraphNodes[nearNode.idx];
+        const label = Array.from(node.trails).slice(0, 2).join("／") + " 路徑點";
+        addPointToPlanner({
+          id: `junc_${nearNode.idx}`,
+          nodeIdx: nearNode.idx,
+          name: label,
+          lat: node.lat,
+          lng: node.lng,
+          height: estimatePointElevation(node.lat, node.lng)
+        });
+      } else {
+        const idxNum = plannedPoints.length + 1;
+        addPointToPlanner({
+          id: `custom_${Date.now()}`,
+          name: `自訂點 ${idxNum} (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+          lat,
+          lng,
+          height: estimatePointElevation(lat, lng),
+          isCustomFreePoint: true
+        });
+      }
+    }
 
     function toggleLayerPanel() { document.getElementById("layer-panel").classList.toggle("open"); }
     function toggleWeatherStrip() { document.getElementById("global-weather-strip").classList.toggle("mobile-collapsed"); }
@@ -1534,7 +1628,7 @@
     }
 
     /**
-     * 6. 天氣預報（顯示溫度 Range 區間）
+     * 6. 天氣預報（修正山頂溫度過低問題：Open-Meteo 已按 elevation 降溫，不再重複扣減，且不額外下修下限）
      */
     function getWeatherEmojiAndText(code) {
       if (code === 0) return { icon: "☀️", text: "晴朗" };
@@ -1584,11 +1678,16 @@
       grid.innerHTML = `<div class="f-card"><div class="f-sub">載入預報中...</div></div>`;
 
       try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&elevation=${height || 300}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&forecast_hours=8&timezone=Asia%2FHong_Kong`;
+        // 先取得海平面基準天氣，再以香港標準環境直減率（每 100m 降溫 0.6°C）精準推算，避免 Open-Meteo 900m 網格雙重降溫偏低
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&elevation=20&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&forecast_hours=8&timezone=Asia%2FHong_Kong`;
         const res = await fetch(url);
         const data = await res.json();
 
-        const makeRange = (tCenter) => `${(tCenter - 0.8).toFixed(0)}~${(tCenter + 0.8).toFixed(0)}°C`;
+        const lapseDrop = ((height || 0) / 100) * 0.6;
+        const makeRange = (baseT) => {
+          const t = baseT - lapseDrop;
+          return `${Math.round(t - 0.5)}~${Math.round(t + 1.0)}°C`;
+        };
 
         const slots = [
           { label: "現在", t: makeRange(data.current.temperature_2m), code: data.current.weather_code, rain: data.hourly.precipitation_probability[0] || 0, wind: data.current.wind_speed_10m },
@@ -1613,7 +1712,7 @@
     }
 
     /**
-     * 7. 補給/廁所解析（無廢話，缺資料直接顯示「沒有資料 / 待補」）+ 最遲起步與飲水量
+     * 7. 補給/廁所解析 + 最遲起步與飲水量（僅用於路線）
      */
     function splitSupplyToilet(raw) {
       const s = (raw || "").trim();
@@ -1628,6 +1727,8 @@
     }
 
     function updateSmartAdvice(lat, lng, estHours, diff) {
+      const box = document.getElementById("smart-advice-box");
+      box.style.display = "grid";
       const sunsetStr = getSunsetTime(lat, lng);
       const [sh, sm] = sunsetStr.split(":").map(Number);
       const totalMins = sh * 60 + sm - Math.round(estHours * 60) - 30;
@@ -1645,7 +1746,7 @@
     }
 
     /**
-     * 8. 兩段式抽屜控制（保留上方地圖可視區，方便連動海拔剖面圖）
+     * 8. 兩段式抽屜控制
      */
     const sheetEl = document.getElementById("info-sheet");
     let sheetState = "closed";
@@ -1693,11 +1794,12 @@
     }
 
     /**
-     * 9. 拓撲山徑連走規劃器（支援山峰 + 藍色路口/出入口節點，絕不亂畫跨谷直線）
+     * 9. 拓撲山徑連走規劃器（支援山峰、藍色路口及地圖任意自訂點 + 豐富起終點／途經資訊）
      */
     let plannerMode = false;
     let plannedPoints = [];
     let currentPlannedCoords = [];
+    let plannerSummaryInfo = null;
 
     function togglePlannerMode() {
       plannerMode = !plannerMode;
@@ -1726,6 +1828,7 @@
     function clearPlanner() {
       plannedPoints = [];
       currentPlannedCoords = [];
+      plannerSummaryInfo = null;
       layers.planner.clearLayers();
       updatePlannerUI();
       renderAllLayers();
@@ -1736,23 +1839,50 @@
       return valid.length ? (valid.reduce((a, b) => a + b.speedKmh, 0) / valid.length) : 3.0;
     }
 
+    function findNearestFacilityInfo(lat, lng) {
+      let best = null, bestD = 1200;
+      [...HK100_DATA, ...TRAILS_4_DATA.map(t => ({
+        lat: t.coords?.[0]?.[0], lng: t.coords?.[0]?.[1],
+        transport: t.transport, supplyToilet: t.supplyToilet
+      }))].forEach(item => {
+        if (!item.lat || !item.lng) return;
+        const d = getDistanceMeters(lat, lng, item.lat, item.lng);
+        if (d < bestD && item.transport && item.transport !== "沒有資料 / 待補") {
+          bestD = d;
+          best = item;
+        }
+      });
+      return best;
+    }
+
     function updatePlannerUI() {
       const listEl = document.getElementById("planner-peaks-list");
       layers.planner.clearLayers();
       currentPlannedCoords = [];
 
       if (!plannedPoints.length) {
-        listEl.textContent = "請在地圖上依序點擊 2 個或以上「山峰」或「藍色路口/出入口節點」，系統只沿真實山徑網格尋路...";
+        listEl.textContent = "請在地圖上依序點擊 2 個或以上節點以規劃路線...";
         document.getElementById("plan-dist").textContent = "0.0 km";
         document.getElementById("plan-elev").textContent = "0 m";
         document.getElementById("plan-time").textContent = "0 分鐘";
+        plannerSummaryInfo = null;
         return;
       }
+
+      plannedPoints.forEach((pt, idx) => {
+        if (pt.isCustomFreePoint) {
+          const icon = L.divIcon({
+            className: "",
+            html: `<div class="custom-pin-node">${idx + 1}</div>`,
+            iconSize: [18, 18], iconAnchor: [9, 9]
+          });
+          L.marker([pt.lat, pt.lng], { icon }).bindTooltip(pt.name).addTo(layers.planner);
+        }
+      });
 
       listEl.innerHTML = plannedPoints.map((p, i) => `${i + 1}. <strong>${p.name}</strong>`).join(" ➔ ");
 
       let totalTrailMeters = 0;
-      let elevGain = Math.max(80, (plannedPoints[0].height || 200) - 80);
       let hasDisconnected = false;
       const usedTrailNames = [];
 
@@ -1763,23 +1893,31 @@
 
         if (seg.disconnected) {
           hasDisconnected = true;
-          L.polyline(seg.coords, { color: "#f59e0b", weight: 4, dashArray: "6, 8", opacity: 0.9 }).addTo(layers.planner);
+          currentPlannedCoords.push(...seg.coords);
+          L.polyline(seg.coords, { color: "#f59e0b", weight: 4, dashArray: "6, 8", opacity: 0.92 }).addTo(layers.planner);
         } else {
           currentPlannedCoords.push(...seg.coords);
           L.polyline(seg.coords, { color: "#ffffff", weight: 9, opacity: 0.9 }).addTo(layers.planner);
           L.polyline(seg.coords, { color: "#0284c7", weight: 5, opacity: 1 }).addTo(layers.planner);
         }
+      }
 
-        const diffH = (plannedPoints[i].height || 200) - (plannedPoints[i - 1].height || 200);
-        if (diffH > 0) elevGain += diffH;
-        else elevGain += Math.abs(diffH) * 0.25;
+      // 依整條規劃路徑精準估算累計爬升與下降
+      let elevGain = 0, elevLoss = 0;
+      if (currentPlannedCoords.length >= 2) {
+        const eles = currentPlannedCoords.map(([la, ln]) => estimatePointElevation(la, ln));
+        for (let i = 1; i < eles.length; i++) {
+          const diff = eles[i] - eles[i - 1];
+          if (diff > 0) elevGain += diff;
+          else elevLoss += Math.abs(diff);
+        }
       }
 
       if (usedTrailNames.length) {
         listEl.innerHTML += `<div style="color:#7dd3fc;font-size:11px;margin-top:4px;">🥾 途經山徑：${usedTrailNames.join(" → ")}</div>`;
       }
       if (hasDisconnected) {
-        listEl.innerHTML += `<div style="color:#fbbf24;font-size:11px;margin-top:3px;">⚠️ 黃色虛線段無官方山徑直連（請改點選中間交匯路口）</div>`;
+        listEl.innerHTML += `<div style="color:#fbbf24;font-size:11px;margin-top:3px;">⚠️ 黃色虛線為自訂非官方連接段（已納入距離與海拔估算）</div>`;
       }
 
       const estDistKm = totalTrailMeters / 1000;
@@ -1788,52 +1926,68 @@
       document.getElementById("plan-dist").textContent = `${estDistKm.toFixed(1)} km`;
       document.getElementById("plan-elev").textContent = `${Math.round(elevGain)} m`;
       document.getElementById("plan-time").textContent = formatDuration(estHours);
+
+      plannerSummaryInfo = {
+        estDistKm,
+        elevGain: Math.round(elevGain),
+        elevLoss: Math.round(elevLoss),
+        estHours,
+        usedTrailNames,
+        hasDisconnected
+      };
     }
 
     function showPlannerDetail() {
-      if (plannedPoints.length < 2) return alert("請至少選擇 2 個節點以生成連走指引！");
+      if (plannedPoints.length < 2 || !plannerSummaryInfo) return alert("請至少選擇 2 個節點以生成連走指引！");
       const startPk = plannedPoints[0];
       const endPk = plannedPoints[plannedPoints.length - 1];
-      const maxDiff = Math.max(...plannedPoints.map(p => p.diff || 2.5));
-      const avgScenery = (plannedPoints.reduce((a, b) => a + (b.scenery || 4), 0) / plannedPoints.length).toFixed(1);
-      const terrains = [...new Set(plannedPoints.flatMap(p => p.terrain || ["山徑連走"]))];
-      const estDist = parseFloat(document.getElementById("plan-dist").textContent) || 2.0;
-      const elevGain = parseInt(document.getElementById("plan-elev").textContent, 10) || 250;
-      const estH = (estDist / getUserAvgSpeed()) + (elevGain / 600);
+      const { estDistKm, elevGain, elevLoss, estHours, usedTrailNames, hasDisconnected } = plannerSummaryInfo;
+      const autoDiff = Number(Math.min(5.0, Math.max(1.5, 1.5 + estDistKm / 6 + elevGain / 450)).toFixed(1));
 
       activeItem = null;
+      document.getElementById("custom-facility-editor").style.display = "none";
       document.getElementById("sheet-title").textContent = `自訂連走：${startPk.name} ➔ ${endPk.name}`;
       document.getElementById("sheet-badge").textContent = `共 ${plannedPoints.length} 個途經點`;
       document.getElementById("sheet-badge").className = "peak-badge hk100";
       document.getElementById("sheet-subtitle").textContent = plannedPoints.map(p => p.name).join(" → ");
 
-      document.getElementById("meta-1-label").textContent = "山徑總距離";
-      document.getElementById("meta-1-val").textContent = `${estDist.toFixed(1)} km`;
-      document.getElementById("meta-2-label").textContent = "最高難度";
-      document.getElementById("meta-2-val").textContent = formatStars(maxDiff);
-      document.getElementById("meta-3-label").textContent = "平均風景";
-      document.getElementById("meta-3-val").textContent = formatStars(Number(avgScenery));
-      document.getElementById("meta-4-label").textContent = "預計需時";
-      document.getElementById("meta-4-val").textContent = formatDuration(estH);
+      const grid = document.getElementById("meta-grid-container");
+      grid.className = "meta-grid";
+      document.getElementById("meta-box-1").style.display = "block";
+      document.getElementById("meta-box-2").style.display = "block";
+      document.getElementById("meta-box-3").style.display = "block";
+      document.getElementById("meta-box-4").style.display = "block";
 
-      updateSmartAdvice(startPk.lat, startPk.lng, estH, maxDiff);
+      document.getElementById("meta-1-label").textContent = "總距離 / 爬升";
+      document.getElementById("meta-1-val").textContent = `${estDistKm.toFixed(1)}km · ↑${elevGain}m`;
+      document.getElementById("meta-2-label").textContent = "估算難度";
+      document.getElementById("meta-2-val").textContent = formatStars(autoDiff);
+      document.getElementById("meta-3-label").textContent = "累計下降";
+      document.getElementById("meta-3-val").textContent = `↓ ${elevLoss} m`;
+      document.getElementById("meta-4-label").textContent = "預計需時";
+      document.getElementById("meta-4-val").textContent = formatDuration(estHours);
+
+      updateSmartAdvice(startPk.lat, startPk.lng, estHours, autoDiff);
       document.getElementById("summit-forecast-box").style.display = "none";
       document.getElementById("personal-log-box").style.display = "none";
-      document.getElementById("sheet-terrains").innerHTML = terrains.map(t => `<span class="t-tag">⛰️ ${t}</span>`).join("");
+      document.getElementById("sheet-terrains").innerHTML = (usedTrailNames.length ? usedTrailNames : ["自訂山徑連走"]).map(t => `<span class="t-tag">🥾 ${t}</span>`).join("");
 
-      const supplySame = (startPk.supplyToilet || "") === (endPk.supplyToilet || "");
-      const supplyHtml = supplySame
-        ? (startPk.supplyToilet || "補給：沒有資料 / 待補；廁所：沒有資料 / 待補")
-        : `${startPk.supplyToilet || ""} ／ ${endPk.supplyToilet || ""}`;
+      const startFac = findNearestFacilityInfo(startPk.lat, startPk.lng);
+      const endFac = findNearestFacilityInfo(endPk.lat, endPk.lng);
+      const nearbyPeaks = HK100_DATA.filter(pk =>
+        currentPlannedCoords.some(([la, ln]) => getDistanceMeters(la, ln, pk.lat, pk.lng) <= 300)
+      ).map(pk => `${pk.name}(${pk.height}m)`);
 
       document.getElementById("sheet-body").innerHTML = `
-        <div class="info-row">🚌 <strong>起點入口交通（${startPk.name}）：</strong>${startPk.transport || "沒有資料 / 待補"}</div>
-        <div class="info-row">🏁 <strong>終點出口交通（${endPk.name}）：</strong>${endPk.transport || "沒有資料 / 待補"}</div>
-        <div class="info-row">💧 <strong>沿途補給與廁所：</strong>${supplyHtml}</div>
+        <div class="info-row">🏔️ <strong>途經百登山峰：</strong>${nearbyPeaks.length ? nearbyPeaks.join("、") : "沿途無百登主峰"}</div>
+        <div class="info-row">🚌 <strong>起點附近交通（${startPk.name}）：</strong>${startFac?.transport || "沒有資料 / 待補"}</div>
+        <div class="info-row">🏁 <strong>終點附近交通（${endPk.name}）：</strong>${endFac?.transport || "沒有資料 / 待補"}</div>
+        <div class="info-row">💧 <strong>補給與廁所參考：</strong>${startFac?.supplyToilet || endFac?.supplyToilet || "補給：沒有資料 / 待補；廁所：沒有資料 / 待補"}</div>
+        ${hasDisconnected ? `<div class="warning-box">⚠️ 路線包含自訂非官方連接段（黃色虛線），出發前請確認地形與路徑狀況。</div>` : ""}
       `;
 
       if (currentPlannedCoords.length >= 2) {
-        drawElevationProfile(currentPlannedCoords, estDist, Math.max(...plannedPoints.map(p => p.height || 250)));
+        drawElevationProfile(currentPlannedCoords, estDistKm, elevGain);
       } else {
         document.getElementById("elev-profile-box").style.display = "none";
       }
@@ -1882,7 +2036,7 @@
     }
 
     /**
-     * 10. 底部資訊抽屜詳情渲染（選完路線保持當前縮放比例，絕不亂 Zoom Out）
+     * 10. 底部資訊抽屜詳情渲染（山峰／標高柱只顯示山峰資訊，不顯示路線時長/難度/出入口）
      */
     let activeItem = null;
     let hoverMarker = null;
@@ -1896,7 +2050,6 @@
       if (outer.bringToFront) outer.bringToFront();
       if (inner.bringToFront) inner.bringToFront();
 
-      // 保留用戶當前 Zoom 比例，絕不 Zoom Out！僅在點擊位置超出上半部地圖可視區時平移中心
       try {
         const target = clickLatLng || inner.getBounds().getCenter();
         const bounds = map.getBounds();
@@ -1909,34 +2062,36 @@
     function openPeakDetail(pk, isHk100) {
       activeItem = { type: "peak", data: pk, isHk100 };
       selectedRouteLayer.clearLayers();
+      document.getElementById("custom-facility-editor").style.display = "none";
       const isDone = isPeakDone(pk.id) || (pk.hk100Id && isPeakDone(pk.hk100Id));
 
       document.getElementById("sheet-title").textContent = pk.name;
       const badgeEl = document.getElementById("sheet-badge");
-      badgeEl.textContent = isHk100 ? "香港百登" : (pk.range || "政府標高柱");
+      badgeEl.textContent = isHk100 ? "香港百登" : `政府標高柱 ${pk.trig || ""}`;
       badgeEl.className = isHk100 ? "peak-badge hk100" : "peak-badge";
       document.getElementById("sheet-subtitle").textContent = `${pk.region || ""} · 座標 ${pk.lat.toFixed(4)}, ${pk.lng.toFixed(4)}`;
 
-      const { estHours } = getPeakEstStats(pk);
+      // 點選山峰／標高柱時，只顯示山峰本身資訊（海拔、風景指數、今日日落），隱藏路線專屬的時長、難度、最遲起步、飲水量與出入口
+      const grid = document.getElementById("meta-grid-container");
+      grid.className = "meta-grid cols-3";
+      document.getElementById("meta-box-1").style.display = "block";
+      document.getElementById("meta-box-2").style.display = "none";
+      document.getElementById("meta-box-3").style.display = "block";
+      document.getElementById("meta-box-4").style.display = "block";
+
       document.getElementById("meta-1-label").textContent = "海拔高度";
       document.getElementById("meta-1-val").textContent = `${pk.height} m`;
-      document.getElementById("meta-2-label").textContent = "體能難度";
-      document.getElementById("meta-2-val").textContent = formatStars(pk.diff || 2.5);
       document.getElementById("meta-3-label").textContent = "風景指數";
       document.getElementById("meta-3-val").textContent = formatStars(pk.scenery || 4.0);
-      document.getElementById("meta-4-label").textContent = "往返需時";
-      document.getElementById("meta-4-val").textContent = `約 ${formatDuration(estHours)}`;
+      document.getElementById("meta-4-label").textContent = "今日日落";
+      document.getElementById("meta-4-val").textContent = getSunsetTime(pk.lat, pk.lng);
 
-      updateSmartAdvice(pk.lat, pk.lng, estHours, pk.diff || 2.5);
+      document.getElementById("smart-advice-box").style.display = "none";
       fetchSummitForecast(pk.lat, pk.lng, pk.height);
 
-      const st = splitSupplyToilet(pk.supplyToilet);
       document.getElementById("sheet-terrains").innerHTML = (pk.terrain || []).map(t => `<span class="t-tag">⛰️ ${t}</span>`).join("");
       document.getElementById("sheet-body").innerHTML = `
-        <div class="info-row">🥾 <strong>山峰簡介：</strong>${pk.routeDesc || pk.note || "沒有資料 / 待補"}</div>
-        <div class="info-row">🚌 <strong>出入口與交通：</strong>${pk.transport || pk.exit || "沒有資料 / 待補"}</div>
-        <div class="info-row">💧 <strong>補給：</strong>${st.supply}</div>
-        <div class="info-row">🚻 <strong>廁所：</strong>${st.toilet}</div>
+        <div class="info-row">🏔️ <strong>山峰簡介：</strong>${pk.routeDesc || pk.note || "沒有資料 / 待補"}</div>
       `;
 
       document.getElementById("elev-profile-box").style.display = "none";
@@ -1947,7 +2102,6 @@
       btn.textContent = isDone ? "🏆 已登頂（點擊新增今日打卡）" : "✓ 標記為今日已登頂";
       btn.onclick = toggleCurrentItem;
 
-      // 保持當前縮放（若太遠才適度靠近，不縮小）
       const targetZoom = Math.max(map.getZoom(), 13);
       map.flyTo([pk.lat - 0.005, pk.lng], targetZoom, { duration: 0.4 });
       openSheetHalf();
@@ -1956,14 +2110,24 @@
     function openSeasonalSheet(sp) {
       activeItem = null;
       selectedRouteLayer.clearLayers();
+      document.getElementById("custom-facility-editor").style.display = "none";
+      const isSun = sp.spotType === "sunrise_sunset";
+
       document.getElementById("sheet-title").textContent = sp.name;
       const badgeEl = document.getElementById("sheet-badge");
-      badgeEl.textContent = `🌸 ${sp.season}限定`;
+      badgeEl.textContent = isSun ? `🌅 ${sp.sunType || "日出日落"}推薦` : `🌸 ${sp.season}限定`;
       badgeEl.className = "peak-badge seasonal";
       document.getElementById("sheet-subtitle").textContent = `最佳觀賞期：${sp.monthLabel}`;
 
-      document.getElementById("meta-1-label").textContent = "觀賞季節";
-      document.getElementById("meta-1-val").textContent = sp.season;
+      const grid = document.getElementById("meta-grid-container");
+      grid.className = "meta-grid";
+      document.getElementById("meta-box-1").style.display = "block";
+      document.getElementById("meta-box-2").style.display = "block";
+      document.getElementById("meta-box-3").style.display = "block";
+      document.getElementById("meta-box-4").style.display = "block";
+
+      document.getElementById("meta-1-label").textContent = isSun ? "觀賞主題" : "觀賞季節";
+      document.getElementById("meta-1-val").textContent = isSun ? (sp.sunType || "日出日落") : sp.season;
       document.getElementById("meta-2-label").textContent = "體能難度";
       document.getElementById("meta-2-val").textContent = formatStars(sp.diff);
       document.getElementById("meta-3-label").textContent = "風景指數";
@@ -1979,7 +2143,7 @@
 
       const st = splitSupplyToilet(sp.supplyToilet);
       document.getElementById("sheet-body").innerHTML = `
-        <div class="info-row">✨ <strong>季節特色：</strong>${sp.desc}</div>
+        <div class="info-row">✨ <strong>觀賞特色：</strong>${sp.desc}</div>
         <div class="info-row">🚌 <strong>交通指引：</strong>${sp.transport || "沒有資料 / 待補"}</div>
         <div class="info-row">💧 <strong>補給：</strong>${st.supply}</div>
         <div class="info-row">🚻 <strong>廁所：</strong>${st.toilet}</div>
@@ -2008,6 +2172,13 @@
       document.getElementById("sheet-subtitle").textContent = rType === "trail"
         ? (rt.trailGroup === "ancient" ? "香港歷史古道" : "官方遠足徑 / 郊遊徑")
         : "香港經典路線";
+
+      const grid = document.getElementById("meta-grid-container");
+      grid.className = "meta-grid";
+      document.getElementById("meta-box-1").style.display = "block";
+      document.getElementById("meta-box-2").style.display = "block";
+      document.getElementById("meta-box-3").style.display = "block";
+      document.getElementById("meta-box-4").style.display = "block";
 
       const estH = rt.estHours !== undefined ? rt.estHours : Number((rt.distKm / 3.2).toFixed(2));
       document.getElementById("meta-1-label").textContent = "路線距離";
@@ -2051,6 +2222,13 @@
       `;
       document.getElementById("sheet-body").innerHTML = bodyHtml;
 
+      // 顯示自訂資料補充按鈕並預填現有值
+      document.getElementById("custom-facility-editor").style.display = "block";
+      document.getElementById("facility-edit-form").style.display = "none";
+      document.getElementById("edit-transport-input").value = (rt.transport && rt.transport !== "沒有資料 / 待補") ? rt.transport : "";
+      document.getElementById("edit-supply-input").value = st.supply !== "沒有資料 / 待補" ? st.supply : "";
+      document.getElementById("edit-toilet-input").value = st.toilet !== "沒有資料 / 待補" ? st.toilet : "";
+
       if (rt.coords && rt.coords.length >= 2) {
         drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350);
       } else {
@@ -2065,56 +2243,162 @@
       openSheetHalf();
     }
 
+    function toggleFacilityEditForm() {
+      const f = document.getElementById("facility-edit-form");
+      f.style.display = f.style.display === "none" ? "block" : "none";
+    }
+
+    function saveCustomFacilityOverride() {
+      if (!activeItem || !activeItem.data) return;
+      const rt = activeItem.data;
+      const trVal = document.getElementById("edit-transport-input").value.trim() || "沒有資料 / 待補";
+      const supVal = document.getElementById("edit-supply-input").value.trim() || "沒有資料 / 待補";
+      const toiVal = document.getElementById("edit-toilet-input").value.trim() || "沒有資料 / 待補";
+      const combined = `補給：${supVal}；廁所：${toiVal}`;
+
+      rt.transport = trVal;
+      rt.supplyToilet = combined;
+      appState.customOverrides[rt.id] = { transport: trVal, supplyToilet: combined };
+      saveState();
+      openRouteSheet(rt, activeItem.type);
+    }
+
+    function exportMergedTrailsJson() {
+      const blob = new Blob([JSON.stringify(TRAILS_4_DATA)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "trails_4_v3.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     /**
-     * 11. 海拔高度剖面圖（支援手機觸控滑動 + 地圖紅點即時連動）
+     * 11. 路線海拔圖（按累計弧長距離等距重採樣 + 多峰高程疊加，解決距離比例偏差與 M 字雙峰/四峰失真）
      */
+    const KNOWN_LANDMARKS_ELEV = [
+      { lat: 22.4101, lng: 114.1246, h: 957 }, // 大帽山
+      { lat: 22.2492, lng: 113.9200, h: 934 }, // 鳳凰山
+      { lat: 22.2572, lng: 113.9528, h: 869 }, // 大東山
+      { lat: 22.2659, lng: 113.9707, h: 766 }, // 蓮花山
+      { lat: 22.2631, lng: 113.9105, h: 751 }, // 彌勒山
+      { lat: 22.4090, lng: 114.2524, h: 702 }, // 馬鞍山
+      { lat: 22.4116, lng: 114.1659, h: 647 }, // 草山
+      { lat: 22.4892, lng: 114.2079, h: 639 }, // 黃嶺
+      { lat: 22.3729, lng: 114.2320, h: 606 }, // 黃牛山
+      { lat: 22.3406, lng: 114.2233, h: 602 }, // 飛鵝山
+      { lat: 22.3883, lng: 113.9534, h: 583 }, // 青山
+      { lat: 22.3577, lng: 114.2178, h: 577 }, // 大老山
+      { lat: 22.4510, lng: 114.1183, h: 566 }, // 大刀屻
+      { lat: 22.2760, lng: 114.1454, h: 552 }, // 太平山
+      { lat: 22.3968, lng: 114.2528, h: 536 }, // 大金鐘
+      { lat: 22.3869, lng: 114.1606, h: 532 }, // 針山
+      { lat: 22.2660, lng: 114.2199, h: 532 }, // 柏架山
+      { lat: 22.3529, lng: 114.1869, h: 495 }, // 獅子山
+      { lat: 22.2734, lng: 114.1365, h: 493 }, // 西高山
+      { lat: 22.4306, lng: 114.3762, h: 468 }, // 蚺蛇尖
+      { lat: 22.3497, lng: 114.1690, h: 457 }, // 筆架山
+      { lat: 22.2482, lng: 113.9433, h: 340 }, // 伯公坳 (山谷垭口)
+      { lat: 22.2559, lng: 113.9125, h: 450 }, // 昂坪高原
+      { lat: 22.3554, lng: 114.1996, h: 270 }, // 沙田坳
+      { lat: 22.3494, lng: 114.1536, h: 165 }, // 大埔公路/九龍水塘
+      { lat: 22.4122, lng: 114.1588, h: 395 }, // 鉛礦坳
+      { lat: 22.3781, lng: 114.1443, h: 195 }, // 城門水塘
+      { lat: 22.4066, lng: 114.1053, h: 490 }, // 荃錦坳
+      { lat: 22.2563, lng: 113.9882, h: 130 }, // 南山
+      { lat: 22.2649, lng: 114.0018, h: 12 },  // 梅窩
+      { lat: 22.2850, lng: 113.9405, h: 18 },  // 東涌
+      { lat: 22.2735, lng: 113.9495, h: 30 }   // 黃龍坑
+    ];
+
+    function estimatePointElevation(lat, lng) {
+      let num = 0, den = 0;
+      for (let i = 0; i < KNOWN_LANDMARKS_ELEV.length; i++) {
+        const lm = KNOWN_LANDMARKS_ELEV[i];
+        const d = getDistanceMeters(lat, lng, lm.lat, lm.lng);
+        if (d < 40) return lm.h;
+        if (d < 2200) {
+          // 採用反距離平方加權，讓高峰與山谷垭口（如伯公坳 340m）精準呈現
+          const w = 1 / Math.pow(d, 2.15);
+          num += lm.h * w;
+          den += w;
+        }
+      }
+      if (den > 0) return Math.round(num / den);
+
+      // 次要參考百登與標高柱
+      let best = 45, bestD = 2000;
+      for (const pk of HK100_DATA) {
+        const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
+        if (d < bestD) {
+          bestD = d;
+          best = Math.max(20, pk.height * Math.max(0.15, 1 - d / 2400));
+        }
+      }
+      return Math.round(best);
+    }
+
+    function resamplePolylineByDistance(coords, numSamples = 110) {
+      if (!coords || coords.length < 2) return { points: coords || [], cumKm: [0], totalKm: 0 };
+      const cum = [0];
+      for (let i = 1; i < coords.length; i++) {
+        cum.push(cum[i - 1] + getDistanceMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]));
+      }
+      const totalM = cum[cum.length - 1];
+      if (totalM <= 0) return { points: coords, cumKm: coords.map(() => 0), totalKm: 0 };
+
+      const points = [];
+      const cumKm = [];
+      let seg = 0;
+      for (let s = 0; s <= numSamples; s++) {
+        const targetM = (s / numSamples) * totalM;
+        while (seg < cum.length - 2 && cum[seg + 1] < targetM) seg++;
+        const segLen = cum[seg + 1] - cum[seg];
+        const t = segLen > 0 ? Math.max(0, Math.min(1, (targetM - cum[seg]) / segLen)) : 0;
+        const lat = coords[seg][0] + (coords[seg + 1][0] - coords[seg][0]) * t;
+        const lng = coords[seg][1] + (coords[seg + 1][1] - coords[seg][1]) * t;
+        points.push([lat, lng]);
+        cumKm.push(targetM / 1000);
+      }
+      return { points, cumKm, totalKm: totalM / 1000 };
+    }
+
     function drawElevationProfile(coords, totalDistKm, maxElev, realEles = null) {
       const box = document.getElementById("elev-profile-box");
       const canvas = document.getElementById("elev-canvas");
       const ctx = canvas.getContext("2d");
       box.style.display = "block";
 
-      let sampleCoords = coords || [];
-      if (sampleCoords.length > 120) {
-        const step = Math.ceil(sampleCoords.length / 100);
-        sampleCoords = sampleCoords.filter((_, i) => i % step === 0 || i === sampleCoords.length - 1);
-      }
-      if (sampleCoords.length < 2) sampleCoords = coords;
+      let sampleCoords, eles, cumKmArr, displayTotalKm;
 
-      let eles;
-      if (realEles && realEles.length >= 2) {
-        if (realEles.length > 120) {
-          const step = Math.ceil(realEles.length / 100);
-          eles = realEles.filter((_, i) => i % step === 0 || i === realEles.length - 1);
-        } else {
-          eles = realEles.slice();
+      if (realEles && realEles.length >= 2 && realEles.length === coords.length) {
+        const cum = [0];
+        for (let i = 1; i < coords.length; i++) {
+          cum.push(cum[i - 1] + getDistanceMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]) / 1000);
+        }
+        displayTotalKm = cum[cum.length - 1] || totalDistKm;
+        const step = Math.max(1, Math.floor(coords.length / 110));
+        sampleCoords = [];
+        eles = [];
+        cumKmArr = [];
+        for (let i = 0; i < coords.length; i += step) {
+          sampleCoords.push(coords[i]);
+          eles.push(realEles[i]);
+          cumKmArr.push(cum[i]);
+        }
+        if (sampleCoords[sampleCoords.length - 1] !== coords[coords.length - 1]) {
+          sampleCoords.push(coords[coords.length - 1]);
+          eles.push(realEles[realEles.length - 1]);
+          cumKmArr.push(cum[cum.length - 1]);
         }
       } else {
-        const refPeaks = [...HK100_DATA, ...PEAKS_DATA].filter(p => p.lat && p.height);
-        eles = sampleCoords.map(([lat, lng]) => {
-          let best = 60, bestD = 2500;
-          for (const pk of refPeaks) {
-            const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
-            if (d < bestD) {
-              bestD = d;
-              const factor = Math.max(0.15, 1 - d / 2800);
-              best = Math.max(25, pk.height * factor);
-            }
-          }
-          return Math.round(best);
-        });
-        for (let pass = 0; pass < 2; pass++) {
-          const sm = eles.slice();
-          for (let i = 1; i < eles.length - 1; i++) {
-            sm[i] = Math.round(eles[i - 1] * 0.25 + eles[i] * 0.5 + eles[i + 1] * 0.25);
-          }
-          eles = sm;
-        }
+        // 嚴格按累計弧長距離等距採樣，確保剖面圖 X 軸與地圖軌跡實際距離 100% 同步！
+        const resampled = resamplePolylineByDistance(coords, 110);
+        sampleCoords = resampled.points;
+        cumKmArr = resampled.cumKm;
+        displayTotalKm = resampled.totalKm > 0 ? resampled.totalKm : totalDistKm;
+        eles = sampleCoords.map(([lat, lng]) => estimatePointElevation(lat, lng));
       }
-
-      const len = Math.min(sampleCoords.length, eles.length);
-      sampleCoords = sampleCoords.slice(0, len);
-      eles = eles.slice(0, len);
 
       const minE = Math.min(...eles);
       const maxE = Math.max(...eles, minE + 40);
@@ -2155,8 +2439,8 @@
         const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
         const idx = Math.round(ratio * (eles.length - 1));
         renderChart(idx);
-        const curKm = (ratio * totalDistKm).toFixed(2);
-        document.getElementById("elev-hover-info").textContent = `${curKm} km · 海拔約 ${eles[idx]} m`;
+        const curKm = (cumKmArr[idx] !== undefined ? cumKmArr[idx] : ratio * displayTotalKm).toFixed(2);
+        document.getElementById("elev-hover-info").textContent = `${curKm} / ${displayTotalKm.toFixed(1)} km · 海拔約 ${eles[idx]} m`;
 
         const pt = sampleCoords[idx];
         if (pt) {
@@ -2445,7 +2729,7 @@
       let list = HK100_DATA.filter(pk => {
         const done = isPeakDone(pk.id);
         if (kw && !pk.name.toLowerCase().includes(kw)) return false;
-        if (reg !== "all" && !(pk.region || "").includes(reg)) return false;
+        if (!matchRegionStrict(pk.region, reg)) return false;
         if (st === "done" && !done) return false;
         if (st === "undone" && done) return false;
         return true;
@@ -2704,7 +2988,7 @@
 
       const regions = ["新界中", "新界東", "新界東北", "新界北", "新界西", "離島", "香港島", "九龍"];
       document.getElementById("region-breakdown-list").innerHTML = regions.map(reg => {
-        const sub = HK100_DATA.filter(p => (p.region || "").includes(reg));
+        const sub = HK100_DATA.filter(p => matchRegionStrict(p.region, reg));
         if (!sub.length) return "";
         const subDone = sub.filter(p => isPeakDone(p.id)).length;
         const pct = Math.round((subDone / sub.length) * 100);
@@ -2757,8 +3041,10 @@
             peakMemos: parsed.peakMemos || {},
             completedTrails: parsed.completedTrails || [],
             completedChallenges: parsed.completedChallenges || [],
-            gpxLogs: parsed.gpxLogs || []
+            gpxLogs: parsed.gpxLogs || [],
+            customOverrides: parsed.customOverrides || {}
           };
+          applyCustomOverrides();
           saveState();
           renderVisibleGpxTracks();
           openStatsModal();
