@@ -1120,27 +1120,52 @@
     }
 
     /**
-     * 5. 渲染所有圖層（單一 24px 寬幅觸控線綁定事件 + 阻止冒泡，確保電話按山徑必出資訊）
+     * 5. 渲染所有圖層（寬幅透明觸控層 + 視覺線，確保桌面／電話點擊山徑必觸發資訊抽屜）
+     * 使用獨立 pane 提高 z-index，避免被 markerCluster 或其他圖層擋住；同時正確 stop 事件防止地圖平移搶走點擊。
      */
+    if (!map.getPane("routeHitPane")) {
+      map.createPane("routeHitPane");
+      map.getPane("routeHitPane").style.zIndex = 450; // above overlay pane (400), below marker pane (600)
+      map.getPane("routeHitPane").style.pointerEvents = "auto";
+    }
     function addInteractivePolyline(coords, styleOpts, targetGroup, onClickFn) {
       if (!Array.isArray(coords) || coords.length < 2) return;
-      const line = L.polyline(coords, Object.assign({ interactive: true }, styleOpts)).addTo(targetGroup);
-      line.on("click", function(e) {
-        if (e && e.originalEvent) {
-          L.DomEvent.stopPropagation(e.originalEvent);
-        }
-        onClickFn();
-      });
-      // 疊加透明寬幅觸控感應層，但不阻擋／吞掉點擊事件
+
+      // 視覺線（可帶 dashArray）
+      const line = L.polyline(coords, Object.assign({
+        interactive: true,
+        bubblingMouseEvents: false
+      }, styleOpts)).addTo(targetGroup);
+
+      // 透明寬幅觸控感應層（固定 solid，較大 weight，放在專用 pane；opacity 極低但非 0 以確保互動）
       const hitLine = L.polyline(coords, {
         color: "#000000",
-        weight: 22,
-        opacity: 0.001,
-        interactive: true
+        weight: 28,
+        opacity: 0.01,
+        interactive: true,
+        bubblingMouseEvents: false,
+        pane: "routeHitPane",
+        className: "route-hit-line"
       }).addTo(targetGroup);
-      hitLine.on("click", function(e) {
+
+      const handleClick = function(e) {
+        if (e) {
+          L.DomEvent.stop(e);               // stop Leaflet event
+          if (e.originalEvent) {
+            L.DomEvent.stopPropagation(e.originalEvent);
+            L.DomEvent.preventDefault(e.originalEvent);
+          }
+        }
+        onClickFn();
+      };
+
+      line.on("click", handleClick);
+      hitLine.on("click", handleClick);
+      // 行動裝置額外監聽 touchend（部分瀏覽器 click 延遲或不觸發）
+      hitLine.on("touchend", function(e) {
         if (e && e.originalEvent) {
-          L.DomEvent.stopPropagation(e.originalEvent);
+          L.DomEvent.stop(e);
+          L.DomEvent.preventDefault(e.originalEvent);
         }
         onClickFn();
       });
@@ -1692,7 +1717,15 @@
       document.getElementById("personal-log-box").style.display = "none";
       document.getElementById("sheet-terrains").innerHTML = (rt.terrain || []).map(t => `<span class="t-tag">⛰️ ${t}</span>`).join("");
 
-      const nearPeaksStr = (rt.nearHk100 && rt.nearHk100.length) ? rt.nearHk100.join("、") : "沿線郊野山徑";
+      const peakIds = rt.nearHk100 || rt.requiredHk100 || [];
+      let nearPeaksStr = "沿線郊野山徑";
+      if (peakIds.length) {
+        const names = peakIds.map(id => {
+          const pk = HK100_DATA.find(p => p.id === id);
+          return pk ? pk.name : id;
+        }).filter(Boolean);
+        nearPeaksStr = names.length ? names.join("、") : peakIds.join("、");
+      }
       document.getElementById("sheet-body").innerHTML = `
         <div class="info-row">🧭 <strong>路線指引：</strong>${rt.guide || rt.desc || ""}</div>
         <div class="info-row">🏔️ <strong>途經百登山峰：</strong>${nearPeaksStr}</div>
