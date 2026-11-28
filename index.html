@@ -456,3 +456,373 @@
     function openPeakSheet(peak) {
       activeItem = { type: "peak", data: peak };
       const isDone = appState.completedPeaks.includes(peak.id);
+
+      document.getElementById("sheet-title").textContent = peak.name;
+      document.getElementById("sheet-badge").textContent = peak.range;
+      document.getElementById("sheet-subtitle").textContent = `標高柱編號：${peak.trig} · 座標 ${peak.lat.toFixed(4)}, ${peak.lng.toFixed(4)}`;
+
+      document.getElementById("meta-1-label").textContent = "海拔高度";
+      document.getElementById("meta-1-val").textContent = `${peak.height} m`;
+      document.getElementById("meta-2-label").textContent = "綜合難度";
+      document.getElementById("meta-2-val").textContent = "★".repeat(peak.diff) + "☆".repeat(5 - peak.diff);
+      document.getElementById("meta-3-label").textContent = "推算山頂氣溫";
+      document.getElementById("meta-3-val").textContent = estimateSummitTemp(peak);
+
+      document.getElementById("sheet-body").innerHTML = `
+        <div class="info-row">🌅 <strong>今日日落時間：</strong>${getSunsetTime(peak.lat, peak.lng)}</div>
+        <div class="info-row">🥾 <strong>路線簡介：</strong>${peak.routeDesc}</div>
+        <div class="info-row">🚌 <strong>撤退與交通：</strong>${peak.exit}</div>
+      `;
+
+      updateSheetButton(isDone, "✓ 標記山峰為已登頂", "🏆 已登頂（點擊取消）");
+      map.flyTo([peak.lat - 0.012, peak.lng], 13, { duration: 0.5 });
+      document.getElementById("info-sheet").classList.add("open");
+    }
+
+    function openTrailSheet(tr) {
+      activeItem = { type: "trail", data: tr };
+      const isDone = appState.completedTrails.includes(tr.id);
+      const peakNames = tr.keyPeaks.map(pid => PEAKS_DATA.find(p => p.id === pid)?.name).filter(Boolean).join("、") || "無主要標高柱";
+
+      document.getElementById("sheet-title").textContent = `${tr.trailName} · ${tr.section}`;
+      document.getElementById("sheet-badge").textContent = "四大遠足徑";
+      document.getElementById("sheet-subtitle").textContent = "官方長途遠足徑分段";
+
+      document.getElementById("meta-1-label").textContent = "分段長度";
+      document.getElementById("meta-1-val").textContent = `${tr.distKm} km`;
+      document.getElementById("meta-2-label").textContent = "分段難度";
+      document.getElementById("meta-2-val").textContent = "★".repeat(tr.diff) + "☆".repeat(5 - tr.diff);
+      document.getElementById("meta-3-label").textContent = "狀態";
+      document.getElementById("meta-3-val").textContent = isDone ? "已完成" : "未完成";
+
+      document.getElementById("sheet-body").innerHTML = `
+        <div class="info-row">⛰️ <strong>沿途主要山峰：</strong>${peakNames}</div>
+        <div class="info-row">🥾 <strong>路線特色：</strong>${tr.desc}</div>
+      `;
+
+      updateSheetButton(isDone, "✓ 標記此遠足徑分段為已完成", "🏆 已完成此分段（點擊取消）");
+      document.getElementById("info-sheet").classList.add("open");
+    }
+
+    function openChallengeSheet(ch) {
+      activeItem = { type: "challenge", data: ch };
+      const isDone = appState.completedChallenges.includes(ch.id);
+      const reqNames = ch.requiredPeaks.map(pid => PEAKS_DATA.find(p => p.id === pid)?.name).filter(Boolean).join(" → ");
+
+      document.getElementById("sheet-title").textContent = ch.name;
+      document.getElementById("sheet-badge").textContent = ch.category;
+      document.getElementById("sheet-subtitle").textContent = "香港經典考牌挑戰路線";
+
+      document.getElementById("meta-1-label").textContent = "基準距離";
+      document.getElementById("meta-1-val").textContent = `${ch.distKm} km`;
+      document.getElementById("meta-2-label").textContent = "累積爬升";
+      document.getElementById("meta-2-val").textContent = `${ch.elevGain} m`;
+      document.getElementById("meta-3-label").textContent = "考牌星級";
+      document.getElementById("meta-3-val").textContent = "★".repeat(ch.diff);
+
+      document.getElementById("sheet-body").innerHTML = `
+        <div class="info-row">🚩 <strong>途經關鍵山頭：</strong>${reqNames}</div>
+        <div class="warning-box">⚠️ <strong>安全與考牌提示：</strong>${ch.warning}</div>
+      `;
+
+      updateSheetButton(isDone, "🔥 手動確認考牌通過", "🏅 已通過此考牌路線（點擊取消）");
+      document.getElementById("info-sheet").classList.add("open");
+    }
+
+    function updateSheetButton(isDone, undoneText, doneText) {
+      const btn = document.getElementById("sheet-check-btn");
+      btn.className = isDone ? "btn-check done" : "btn-check";
+      btn.textContent = isDone ? doneText : undoneText;
+    }
+
+    function closeSheet() {
+      document.getElementById("info-sheet").classList.remove("open");
+      activeItem = null;
+    }
+
+    function toggleCurrentItem() {
+      if (!activeItem) return;
+      const { type, data } = activeItem;
+      const listKey = type === "peak" ? "completedPeaks" : type === "trail" ? "completedTrails" : "completedChallenges";
+      const arr = appState[listKey];
+      const idx = arr.indexOf(data.id);
+
+      if (idx > -1) arr.splice(idx, 1);
+      else arr.push(data.id);
+
+      saveState();
+      if (type === "peak") openPeakSheet(data);
+      else if (type === "trail") openTrailSheet(data);
+      else openChallengeSheet(data);
+    }
+
+    /**
+     * 6. GPX 匯入解析與雙重智能感應（山峰打卡 ＋ 考牌路線自動認證）
+     */
+    document.getElementById("gpx-input").addEventListener("change", function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const parser = new DOMParser();
+          const xml = parser.parseFromString(evt.target.result, "text/xml");
+          const trkpts = Array.from(xml.querySelectorAll("trkpt"));
+
+          if (trkpts.length < 2) {
+            alert("GPX 檔案內沒有足夠的軌跡點。");
+            return;
+          }
+
+          let totalDistMeters = 0;
+          let totalElevGain = 0;
+          let startTime = null, endTime = null;
+          const latlngs = [];
+          const touchedPeakIds = new Set();
+          const newlyUnlockedPeaks = [];
+
+          for (let i = 0; i < trkpts.length; i++) {
+            const pt = trkpts[i];
+            const lat = parseFloat(pt.getAttribute("lat"));
+            const lng = parseFloat(pt.getAttribute("lon"));
+            const ele = pt.querySelector("ele") ? parseFloat(pt.querySelector("ele").textContent) : null;
+            const time = pt.querySelector("time") ? new Date(pt.querySelector("time").textContent) : null;
+
+            if (time && !isNaN(time)) {
+              if (!startTime) startTime = time;
+              endTime = time;
+            }
+            latlngs.push([lat, lng]);
+
+            if (i > 0) {
+              const prev = trkpts[i - 1];
+              const pLat = parseFloat(prev.getAttribute("lat"));
+              const pLng = parseFloat(prev.getAttribute("lon"));
+              const pEle = prev.querySelector("ele") ? parseFloat(prev.querySelector("ele").textContent) : null;
+              totalDistMeters += getDistanceMeters(pLat, pLng, lat, lng);
+              if (ele !== null && pEle !== null && ele > pEle) totalElevGain += (ele - pEle);
+            }
+
+            // 感應途經的標高柱（65米內）
+            PEAKS_DATA.forEach(peak => {
+              if (getDistanceMeters(lat, lng, peak.lat, peak.lng) <= 65) {
+                touchedPeakIds.add(peak.id);
+                if (!appState.completedPeaks.includes(peak.id)) {
+                  appState.completedPeaks.push(peak.id);
+                  newlyUnlockedPeaks.push(peak.name);
+                }
+              }
+            });
+          }
+
+          // 檢查本次 GPX 是否同時吻合任何「考牌路線」的所有關鍵山峰
+          const newlyUnlockedChallenges = [];
+          CHALLENGE_DATA.forEach(ch => {
+            const allHit = ch.requiredPeaks.every(reqId => touchedPeakIds.has(reqId));
+            if (allHit && !appState.completedChallenges.includes(ch.id)) {
+              appState.completedChallenges.push(ch.id);
+              newlyUnlockedChallenges.push(ch.name);
+            }
+          });
+
+          const distKm = totalDistMeters / 1000;
+          const speedKmh = (startTime && endTime && endTime > startTime)
+            ? distKm / ((endTime - startTime) / 3600000)
+            : 0;
+
+          appState.gpxLogs.push({
+            id: Date.now(),
+            name: file.name,
+            date: new Date().toISOString().slice(0, 10),
+            distKm: Number(distKm.toFixed(2)),
+            elevGain: Math.round(totalElevGain),
+            speedKmh: Number(speedKmh.toFixed(2))
+          });
+
+          layers.gpxTrack.clearLayers();
+          const poly = L.polyline(latlngs, { color: "#0284c7", weight: 5, opacity: 0.9 }).addTo(layers.gpxTrack);
+          map.fitBounds(poly.getBounds(), { padding: [40, 40] });
+
+          saveState();
+
+          let msg = `✅ GPX 匯入完成：${file.name}\n• 總距離：${distKm.toFixed(2)} km\n• 累積爬升：${Math.round(totalElevGain)} m`;
+          if (speedKmh > 0) msg += `\n• 平均步速：${speedKmh.toFixed(2)} km/h`;
+          if (newlyUnlockedPeaks.length) msg += `\n\n▲ 解鎖山峰：${newlyUnlockedPeaks.join("、")}`;
+          if (newlyUnlockedChallenges.length) msg += `\n\n🔥 考牌通過認證：【${newlyUnlockedChallenges.join("、")}】！`;
+          alert(msg);
+        } catch {
+          alert("解析 GPX 失敗，請確認檔案格式正確。");
+        }
+        e.target.value = "";
+      };
+      reader.readAsText(file);
+    });
+
+    /**
+     * 7. 天文台實時天氣與日落計算
+     */
+    let hkoStations = [];
+    const STATION_COORDS = {
+      "京士柏": [22.3119, 114.1728], "香港天文台": [22.3019, 114.1742], "黃竹坑": [22.2478, 114.1736],
+      "打鼓嶺": [22.5286, 114.1567], "流浮山": [22.4689, 113.9836], "大埔": [22.4461, 114.1789],
+      "沙田": [22.4025, 114.2100], "屯門": [22.3858, 113.9642], "將軍澳": [22.3158, 114.2556],
+      "西貢": [22.3756, 114.2744], "長洲": [22.2011, 114.0267], "赤鱲角": [22.3094, 113.9219],
+      "荃灣可觀": [22.3836, 114.1078], "石崗": [22.4361, 114.0847], "大帽山": [22.4106, 114.1244],
+      "昂坪": [22.2586, 113.9128]
+    };
+
+    async function fetchHKOWeather() {
+      const statusEl = document.getElementById("hko-status");
+      try {
+        const [rhrRes, warnRes] = await Promise.all([
+          fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc"),
+          fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=tc")
+        ]);
+        const rhrData = await rhrRes.json();
+        const warnData = await warnRes.json();
+
+        if (rhrData.temperature?.data) {
+          hkoStations = rhrData.temperature.data.filter(s => STATION_COORDS[s.place]);
+        }
+        const warnings = Object.values(warnData || {}).map(w => w.name).join("、");
+        const temp = rhrData.temperature?.data?.[0]?.value || "--";
+        const hum = rhrData.humidity?.data?.[0]?.value || "--";
+
+        if (warnings) {
+          statusEl.style.background = "#fee2e2";
+          statusEl.style.color = "#b91c1c";
+          statusEl.textContent = `⚠️ 天文台警告：${warnings}`;
+        } else {
+          statusEl.textContent = `🌤️ 天文台：${temp}°C · 濕度 ${hum}%`;
+        }
+      } catch {
+        statusEl.textContent = "📡 天文台數據離線";
+      }
+    }
+
+    function estimateSummitTemp(peak) {
+      if (!hkoStations.length) return "-- °C";
+      let nearest = null, minDist = Infinity;
+      hkoStations.forEach(st => {
+        const [sLat, sLng] = STATION_COORDS[st.place];
+        const d = getDistanceMeters(peak.lat, peak.lng, sLat, sLng);
+        if (d < minDist) { minDist = d; nearest = st; }
+      });
+      if (!nearest) return "-- °C";
+      const isHigh = nearest.place === "大帽山" || nearest.place === "昂坪";
+      const est = (nearest.value - (isHigh ? 0 : (peak.height / 100) * 0.6)).toFixed(1);
+      return `${est}°C (${nearest.place})`;
+    }
+
+    function getSunsetTime(lat, lng) {
+      const now = new Date();
+      const dayOfYear = Math.floor((now - new Date(now.getFullYear(), 0, 0)) / 86400000);
+      const rad = Math.PI / 180;
+      const decl = 23.44 * Math.sin(rad * (360 / 365) * (dayOfYear - 81));
+      const hourAngle = Math.acos((Math.sin(rad * -0.833) - Math.sin(rad * lat) * Math.sin(rad * decl)) / (Math.cos(rad * lat) * Math.cos(rad * decl))) / rad;
+      const sunsetHours = 12 + (120 - lng) / 15 + hourAngle / 15;
+      const h = Math.floor(sunsetHours);
+      const m = Math.round((sunsetHours - h) * 60);
+      return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+
+    function getDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000, rad = Math.PI / 180;
+      const dLat = (lat2 - lat1) * rad, dLon = (lon2 - lon1) * rad;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    /**
+     * 8. 成就統計與 JSON 備份還原
+     */
+    const ACHIEVEMENTS = [
+      { title: "初試啼聲", desc: "登頂首座香港山峰", check: s => s.completedPeaks.length >= 1 },
+      { title: "香港三尖制霸", desc: "征服蚺蛇尖、釣魚翁、青山", check: s => ["p012", "p018", "p020"].every(id => s.completedPeaks.includes(id)) },
+      { title: "九百米俱樂部", desc: "登頂大帽山與鳳凰山", check: s => ["p001", "p002"].every(id => s.completedPeaks.includes(id)) },
+      { title: "四徑行者", desc: "完成至少 3 個四徑分段", check: s => s.completedTrails.length >= 3 },
+      { title: "考牌達人", desc: "通過至少 2 條考牌路線", check: s => s.completedChallenges.length >= 2 },
+      { title: "二十岳達成", desc: "累積完成 20 座山峰", check: s => s.completedPeaks.length >= 20 }
+    ];
+
+    function updateDashboard() {
+      const totalP = PEAKS_DATA.length || 1;
+      const doneP = appState.completedPeaks.length;
+      document.getElementById("top-count").textContent = doneP;
+      document.getElementById("top-total").textContent = PEAKS_DATA.length;
+      document.getElementById("top-ch-count").textContent = appState.completedChallenges.length;
+      document.getElementById("top-ch-total").textContent = CHALLENGE_DATA.length;
+      document.getElementById("top-progress").style.width = `${(doneP / totalP) * 100}%`;
+    }
+
+    function openStatsModal() {
+      document.getElementById("stat-peaks").textContent = `${appState.completedPeaks.length} / ${PEAKS_DATA.length} 座`;
+      document.getElementById("stat-trails").textContent = `${appState.completedTrails.length} / ${TRAILS_4_DATA.length} 段`;
+
+      const totalDist = appState.gpxLogs.reduce((acc, g) => acc + g.distKm, 0);
+      const validSpeeds = appState.gpxLogs.filter(g => g.speedKmh > 0);
+      const avgSpeed = validSpeeds.length ? (validSpeeds.reduce((acc, g) => acc + g.speedKmh, 0) / validSpeeds.length).toFixed(2) : "--";
+
+      document.getElementById("stat-dist").textContent = `${totalDist.toFixed(1)} km`;
+      document.getElementById("stat-speed").textContent = `${avgSpeed} km/h`;
+
+      document.getElementById("challenge-badge-container").innerHTML = CHALLENGE_DATA.map(ch => {
+        const unlocked = appState.completedChallenges.includes(ch.id);
+        return `
+          <div class="badge-card ${unlocked ? "unlocked" : ""}">
+            <div style="font-size:12px; font-weight:700;">${unlocked ? "🔥" : "🔒"} ${ch.name}</div>
+            <div style="font-size:11px; color:#64748b; margin-top:2px;">${ch.distKm}km · 爬升 ${ch.elevGain}m</div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("badge-container").innerHTML = ACHIEVEMENTS.map(b => {
+        const unlocked = b.check(appState);
+        return `
+          <div class="badge-card ${unlocked ? "unlocked" : ""}">
+            <div style="font-size:12px; font-weight:700;">${unlocked ? "🏅" : "🔒"} ${b.title}</div>
+            <div style="font-size:11px; color:#64748b; margin-top:2px;">${b.desc}</div>
+          </div>
+        `;
+      }).join("");
+
+      document.getElementById("stats-modal").classList.add("open");
+    }
+
+    function closeStatsModal() { document.getElementById("stats-modal").classList.remove("open"); }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `hk-hiking-atlas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.getElementById("restore-input").addEventListener("change", function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(evt) {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          if (Array.isArray(parsed.completedPeaks)) {
+            appState = parsed;
+            saveState();
+            openStatsModal();
+            alert("✅ 備份還原成功！");
+          } else alert("無效的備份檔案格式。");
+        } catch { alert("讀取 JSON 失敗。"); }
+      };
+      reader.readAsText(file);
+    });
+
+    // 啟動初始化
+    loadDatabases();
+    fetchHKOWeather();
+  </script>
+</body>
+</html>
