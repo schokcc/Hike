@@ -432,7 +432,7 @@
 
     <div class="layer-section-title">進階挑戰</div>
     <label class="toggle-row">
-      <span><i class="legend-line" style="background:#dc2626;"></i>經典路線（含一尖三咀/環湖出咀）</span>
+      <span><i class="legend-line" style="background:#dc2626;"></i>經典路線</span>
       <input type="checkbox" id="toggle-challenge" checked onchange="syncLayers()" />
     </label>
   </div>
@@ -680,7 +680,19 @@
 
       <!-- 經典路線頁 -->
       <div id="roster-page-challenge" style="display:none;">
-        <div style="max-height:58vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
+        <div class="roster-controls">
+          <select id="challenge-roster-status" class="filter-select" onchange="renderChallengeRoster()">
+            <option value="all">全部狀態</option>
+            <option value="done">已完成</option>
+            <option value="undone">未完成</option>
+          </select>
+          <select id="challenge-roster-sort" class="filter-select" onchange="renderChallengeRoster()">
+            <option value="dist_desc">距離：長 ➔ 短</option>
+            <option value="dist_asc">距離：短 ➔ 長</option>
+            <option value="diff_desc">難度：高 ➔ 低</option>
+          </select>
+        </div>
+        <div style="max-height:52vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
           <table class="roster-table">
             <thead>
               <tr>
@@ -700,7 +712,7 @@
       <!-- 行山徑頁 -->
       <div id="roster-page-trail" style="display:none;">
         <div class="roster-controls">
-          <input type="text" id="trail-roster-search" placeholder="🔍 搜尋路線名稱..." class="filter-select" style="flex:1; min-width:140px;" oninput="renderTrailRoster()" />
+          <input type="text" id="trail-roster-search" placeholder="🔍 搜尋路線名稱..." class="filter-select" style="flex:1; min-width:120px;" oninput="renderTrailRoster()" />
           <select id="trail-roster-group" class="filter-select" onchange="renderTrailRoster()">
             <option value="all">全部路徑</option>
             <option value="maclehose">麥理浩徑</option>
@@ -708,6 +720,11 @@
             <option value="lantau">鳳凰徑</option>
             <option value="hktrail">港島徑</option>
             <option value="country">郊遊徑</option>
+          </select>
+          <select id="trail-roster-status" class="filter-select" onchange="renderTrailRoster()">
+            <option value="all">全部狀態</option>
+            <option value="done">已完成</option>
+            <option value="undone">未完成</option>
           </select>
         </div>
         <div style="max-height:52vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
@@ -1177,55 +1194,51 @@
     }
 
     /**
-     * 5. 渲染所有圖層（寬幅透明觸控層 + 視覺線，確保桌面／電話點擊山徑必觸發資訊抽屜）
-     * 使用獨立 pane 提高 z-index，避免被 markerCluster 或其他圖層擋住；同時正確 stop 事件防止地圖平移搶走點擊。
+     * 5. 渲染所有圖層 – 點擊山徑（桌面 + 手機）
+     * 採用雙線策略：視覺線 + 超寬透明 hit 線，並完整 stop 事件，避免被地圖拖曳或 marker 搶走。
      */
-    if (!map.getPane("routeHitPane")) {
-      map.createPane("routeHitPane");
-      map.getPane("routeHitPane").style.zIndex = 450; // above overlay pane (400), below marker pane (600)
-      map.getPane("routeHitPane").style.pointerEvents = "auto";
-    }
     function addInteractivePolyline(coords, styleOpts, targetGroup, onClickFn) {
       if (!Array.isArray(coords) || coords.length < 2) return;
 
-      // 視覺線（可帶 dashArray）
-      const line = L.polyline(coords, Object.assign({
-        interactive: true,
-        bubblingMouseEvents: false
-      }, styleOpts)).addTo(targetGroup);
-
-      // 透明寬幅觸控感應層（固定 solid，較大 weight，放在專用 pane；opacity 極低但非 0 以確保互動）
-      const hitLine = L.polyline(coords, {
-        color: "#000000",
-        weight: 28,
-        opacity: 0.01,
+      // 視覺線
+      const visOpts = Object.assign({
         interactive: true,
         bubblingMouseEvents: false,
-        pane: "routeHitPane",
+        lineCap: "round",
+        lineJoin: "round"
+      }, styleOpts);
+      const line = L.polyline(coords, visOpts).addTo(targetGroup);
+
+      // 超寬透明 hit 區（weight 36，幾乎一定能點到）
+      const hitLine = L.polyline(coords, {
+        color: "#000000",
+        weight: 36,
+        opacity: 0,
+        interactive: true,
+        bubblingMouseEvents: false,
+        lineCap: "round",
+        lineJoin: "round",
         className: "route-hit-line"
       }).addTo(targetGroup);
 
-      const handleClick = function(e) {
-        if (e) {
-          L.DomEvent.stop(e);               // stop Leaflet event
-          if (e.originalEvent) {
-            L.DomEvent.stopPropagation(e.originalEvent);
-            L.DomEvent.preventDefault(e.originalEvent);
+      const fire = function(e) {
+        try {
+          if (e) {
+            L.DomEvent.stop(e);
+            if (e.originalEvent) {
+              L.DomEvent.stopPropagation(e.originalEvent);
+              L.DomEvent.preventDefault(e.originalEvent);
+            }
           }
-        }
+        } catch (_) {}
         onClickFn();
       };
 
-      line.on("click", handleClick);
-      hitLine.on("click", handleClick);
-      // 行動裝置額外監聽 touchend（部分瀏覽器 click 延遲或不觸發）
-      hitLine.on("touchend", function(e) {
-        if (e && e.originalEvent) {
-          L.DomEvent.stop(e);
-          L.DomEvent.preventDefault(e.originalEvent);
-        }
-        onClickFn();
-      });
+      line.on("click", fire);
+      hitLine.on("click", fire);
+      // 部分手機瀏覽器 click 不穩，補 touchend
+      line.on("touchend", fire);
+      hitLine.on("touchend", fire);
     }
 
     function renderAllLayers() {
@@ -2100,7 +2113,21 @@ Google地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng
     }
 
     function renderChallengeRoster() {
-      document.getElementById("roster-challenge-tbody").innerHTML = CHALLENGE_DATA.map(ch => {
+      const st = document.getElementById("challenge-roster-status")?.value || "all";
+      const sort = document.getElementById("challenge-roster-sort")?.value || "dist_desc";
+      let list = CHALLENGE_DATA.filter(ch => {
+        const done = appState.completedChallenges.includes(ch.id);
+        if (st === "done" && !done) return false;
+        if (st === "undone" && done) return false;
+        return true;
+      });
+      list.sort((a, b) => {
+        if (sort === "dist_desc") return (b.distKm || 0) - (a.distKm || 0);
+        if (sort === "dist_asc") return (a.distKm || 0) - (b.distKm || 0);
+        if (sort === "diff_desc") return (b.diff || 0) - (a.diff || 0);
+        return 0;
+      });
+      document.getElementById("roster-challenge-tbody").innerHTML = list.map(ch => {
         const done = appState.completedChallenges.includes(ch.id);
         return `
           <tr class="roster-row" onclick="closeRosterModal(); openRouteSheet(CHALLENGE_DATA.find(x=>x.id==='${ch.id}'), 'challenge');">
@@ -2118,10 +2145,14 @@ Google地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng
     function renderTrailRoster() {
       const kw = (document.getElementById("trail-roster-search")?.value || "").trim().toLowerCase();
       const grp = document.getElementById("trail-roster-group")?.value || "all";
+      const st = document.getElementById("trail-roster-status")?.value || "all";
       let list = TRAILS_4_DATA.filter(tr => {
         if (String(tr.id || "").startsWith("mb_") || String(tr.trailName || "").includes("越野單車")) return false;
         if (kw && !(tr.section || tr.trailName || "").toLowerCase().includes(kw)) return false;
         if (grp !== "all" && tr.trailGroup !== grp) return false;
+        const done = appState.completedTrails.includes(tr.id);
+        if (st === "done" && !done) return false;
+        if (st === "undone" && done) return false;
         return true;
       });
       document.getElementById("roster-trail-tbody").innerHTML = list.map(tr => {
