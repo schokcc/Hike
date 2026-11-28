@@ -476,7 +476,7 @@
       <input type="checkbox" id="toggle-hktrail" checked onchange="syncLayers()" />
     </label>
     <label class="toggle-row">
-      <span><i class="legend-line" style="background:#9333ea;"></i>歷史古道 (法門/元荃/東梅等)</span>
+      <span><i class="legend-line" style="background:#9333ea;"></i>歷史古道</span>
       <input type="checkbox" id="toggle-ancient" checked onchange="syncLayers()" />
     </label>
     <label class="toggle-row">
@@ -488,7 +488,6 @@
       <input type="checkbox" id="toggle-posts" onchange="syncLayers()" />
     </label>
 
-    <div class="layer-section-title">進階挑戰</div>
     <label class="toggle-row">
       <span><i class="legend-line" style="background:#dc2626;"></i>經典路線</span>
       <input type="checkbox" id="toggle-challenge" checked onchange="syncLayers()" />
@@ -1687,31 +1686,61 @@
     }
 
     let cachedSeaLevelHourly = null;
+    let hkoOfficialTemp = null;
 
     async function fetchGlobalWeather() {
       try {
-        // 查詢香港維港海平面座標（elevation=5）作為全港市區/海平面基準氣溫
-        const url = "https://api.open-meteo.com/v1/forecast?latitude=22.302&longitude=114.174&elevation=5&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=3&forecast_hours=12&timezone=Asia%2FHong_Kong";
-        const res = await fetch(url);
-        const data = await res.json();
-        cachedSeaLevelHourly = data;
-        latestGlobalTemp = Math.round(data.current.temperature_2m);
-        const curW = getWeatherEmojiAndText(data.current.weather_code);
-        const todayMin = Math.round(data.daily?.temperature_2m_min?.[0] ?? latestGlobalTemp - 2);
-        const todayMax = Math.round(data.daily?.temperature_2m_max?.[0] ?? latestGlobalTemp + 2);
-        document.getElementById("mobile-weather-pill").textContent = `${curW.icon} ${todayMin}~${todayMax}°C`;
+        // 優先向香港天文台 (HKO) 官方開放數據 API 取得實時氣溫及九天預報，並與 Open-Meteo 小時數據結合
+        const [hkoCurRes, hkoFndRes, omRes] = await Promise.allSettled([
+          fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc"),
+          fetch("https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=fnd&lang=tc"),
+          fetch("https://api.open-meteo.com/v1/forecast?latitude=22.302&longitude=114.174&elevation=5&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=3&forecast_hours=12&timezone=Asia%2FHong_Kong")
+        ]);
 
-        const hTemps = (data.hourly?.temperature_2m || []).slice(0, 6);
-        const nextMin = hTemps.length ? Math.round(Math.min(...hTemps)) : todayMin;
-        const nextMax = hTemps.length ? Math.round(Math.max(...hTemps)) : todayMax;
-        const tmrMin = Math.round(data.daily?.temperature_2m_min?.[1] ?? todayMin);
-        const tmrMax = Math.round(data.daily?.temperature_2m_max?.[1] ?? todayMax);
+        let data = null;
+        if (omRes.status === "fulfilled" && omRes.value.ok) {
+          data = await omRes.value.json();
+          cachedSeaLevelHourly = data;
+        }
+
+        if (hkoCurRes.status === "fulfilled" && hkoCurRes.value.ok) {
+          const hkoCur = await hkoCurRes.value.json();
+          const temps = hkoCur?.temperature?.data || [];
+          const hkoHq = temps.find(x => x.place === "香港天文台") || temps[0];
+          if (hkoHq && typeof hkoHq.value === "number") {
+            hkoOfficialTemp = hkoHq.value;
+          }
+        }
+
+        let fndToday = null, fndTmr = null;
+        if (hkoFndRes.status === "fulfilled" && hkoFndRes.value.ok) {
+          const hkoFnd = await hkoFndRes.value.json();
+          const fList = hkoFnd?.weatherForecast || [];
+          fndToday = fList[0] || null;
+          fndTmr = fList[1] || null;
+        }
+
+        const omCurTemp = data ? data.current.temperature_2m : 20;
+        latestGlobalTemp = hkoOfficialTemp !== null ? Math.round(hkoOfficialTemp) : Math.round(omCurTemp);
+        const tempBias = hkoOfficialTemp !== null ? (hkoOfficialTemp - omCurTemp) : 0;
+
+        const curCode = data ? data.current.weather_code : 1;
+        const curW = getWeatherEmojiAndText(curCode);
+        const todayMin = fndToday?.forecastMintemp?.value ?? Math.round((data?.daily?.temperature_2m_min?.[0] ?? latestGlobalTemp - 2) + tempBias);
+        const todayMax = fndToday?.forecastMaxtemp?.value ?? Math.round((data?.daily?.temperature_2m_max?.[0] ?? latestGlobalTemp + 2) + tempBias);
+        document.getElementById("mobile-weather-pill").textContent = `${curW.icon} ${latestGlobalTemp}°C (${todayMin}~${todayMax}°)`;
+
+        const hTemps = (data?.hourly?.temperature_2m || []).slice(0, 6).map(t => t + tempBias);
+        const nextMin = hTemps.length ? Math.round(Math.min(...hTemps)) : Math.min(latestGlobalTemp, todayMin);
+        const nextMax = hTemps.length ? Math.round(Math.max(...hTemps)) : Math.max(latestGlobalTemp, todayMax);
+        const tmrMin = fndTmr?.forecastMintemp?.value ?? Math.round((data?.daily?.temperature_2m_min?.[1] ?? todayMin) + tempBias);
+        const tmrMax = fndTmr?.forecastMaxtemp?.value ?? Math.round((data?.daily?.temperature_2m_max?.[1] ?? todayMax) + tempBias);
 
         const slots = [
-          { label: "現在", range: `${latestGlobalTemp}°C`, code: data.current.weather_code, pop: data.hourly.precipitation_probability[0] || 0 },
-          { label: "未來6h", range: `${nextMin}~${nextMax}°C`, code: data.hourly.weather_code[3] || data.current.weather_code, pop: data.hourly.precipitation_probability[3] || 0 },
-          { label: "今日", range: `${todayMin}~${todayMax}°C`, code: data.daily?.weather_code?.[0] || data.current.weather_code, pop: data.daily?.precipitation_probability_max?.[0] || 0 },
-          { label: "明日", range: `${tmrMin}~${tmrMax}°C`, code: data.daily?.weather_code?.[1] || data.current.weather_code, pop: data.daily?.precipitation_probability_max?.[1] || 0 }
+          { label: "現在(天文台)", range: `${latestGlobalTemp}°C`, code: curCode, pop: data?.hourly?.precipitation_probability?.[0] || 0 },
+          { label: "未來6h", range: `${nextMin}~${nextMax}°C`, code: data?.hourly?.weather_code?.[3] || curCode, pop: data?.hourly?.precipitation_probability?.[3] || 0 },
+          { label: "今日", range: `${todayMin}~${todayMax}°C`, code: data?.daily?.weather_code?.[0] || curCode, pop: data?.daily?.precipitation_probability_max?.[0] || 0 },
+          { label: "明日", range: `${tmrMin}~${tmrMax}°C`, code: data?.daily?.weather_code?.[1] || curCode, pop: data?.daily?.precipitation_probability_max?.[1] || 0 }
         ];
 
         document.getElementById("global-weather-strip").innerHTML = slots.map(s => {
@@ -1736,12 +1765,16 @@
           cachedSeaLevelHourly = data;
         }
 
-        // 以香港市區海平面實測氣溫為基準，每升高 100m 降溫 0.55°C（日間陽光照射山坡較自由大氣溫暖，不再過度扣減）
-        const lapseDrop = ((height || 0) / 100) * 0.55;
-        const makeRange = (seaT) => {
-          const t = seaT - lapseDrop;
+        const omBase = data.current.temperature_2m;
+        const baseNow = hkoOfficialTemp !== null ? hkoOfficialTemp : omBase;
+        const bias = baseNow - omBase;
+
+        // 以香港天文台實時市區氣溫為基準，按香港山坡標準直減率（每 100m 降溫 0.5°C）計算
+        const lapseDrop = ((height || 0) / 100) * 0.5;
+        const makeRange = (rawOmT) => {
+          const t = (rawOmT + bias) - lapseDrop;
           const lo = Math.round(t);
-          const hi = Math.round(t + 1.4);
+          const hi = Math.round(t + 1.0);
           return lo === hi ? `${lo}°C` : `${lo}~${hi}°C`;
         };
 
@@ -2405,9 +2438,10 @@
     }
 
     /**
-     * 11. 路線海拔圖（按累計弧長距離等距重採樣）
+     * 11. 路線海拔圖（真實 DEM 地形高程優先 + 距離衰減局部插值備援，解決平緩海岸路線誤吸高山高度問題）
      */
     const KNOWN_LANDMARKS_ELEV = [
+      // 高峰與山谷垭口
       { lat: 22.4101, lng: 114.1246, h: 957 },
       { lat: 22.2492, lng: 113.9200, h: 934 },
       { lat: 22.2572, lng: 113.9528, h: 869 },
@@ -2437,34 +2471,100 @@
       { lat: 22.3781, lng: 114.1443, h: 195 },
       { lat: 22.4066, lng: 114.1053, h: 490 },
       { lat: 22.2563, lng: 113.9882, h: 130 },
+      // 海岸、水塘、公路及低地控制點（防止山腳路線誤吸山頂高度）
       { lat: 22.2649, lng: 114.0018, h: 12 },
       { lat: 22.2850, lng: 113.9405, h: 18 },
-      { lat: 22.2735, lng: 113.9495, h: 30 }
+      { lat: 22.2735, lng: 113.9495, h: 30 },
+      { lat: 22.2215, lng: 113.9178, h: 15 }, // 水口
+      { lat: 22.2255, lng: 113.9315, h: 22 }, // 塘福
+      { lat: 22.2389, lng: 113.9461, h: 12 }, // 長沙
+      { lat: 22.2433, lng: 113.9766, h: 10 }, // 貝澳
+      { lat: 22.2283, lng: 113.8909, h: 20 }, // 石壁
+      { lat: 22.2480, lng: 113.8636, h: 8 },  // 大澳
+      { lat: 22.4001, lng: 114.3239, h: 15 }, // 北潭涌
+      { lat: 22.3719, lng: 114.3731, h: 18 }, // 浪茄
+      { lat: 22.4207, lng: 114.3318, h: 145 },// 北潭凹
+      { lat: 22.4049, lng: 114.2792, h: 12 }, // 企嶺下
+      { lat: 22.5142, lng: 114.2073, h: 15 }  // 南涌
     ];
 
+    const demElevationCache = new Map();
+
     function estimatePointElevation(lat, lng) {
+      const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+      if (demElevationCache.has(cacheKey)) return demElevationCache.get(cacheKey);
+
       let num = 0, den = 0;
       for (let i = 0; i < KNOWN_LANDMARKS_ELEV.length; i++) {
         const lm = KNOWN_LANDMARKS_ELEV[i];
         const d = getDistanceMeters(lat, lng, lm.lat, lm.lng);
-        if (d < 40) return lm.h;
-        if (d < 2200) {
-          const w = 1 / Math.pow(d, 2.15);
+        if (d < 45) return lm.h;
+        // 距離超過 900m 迅速衰減，避免 2km 外的 934m 高峰把 20m 海岸路線拉高
+        if (d < 1400) {
+          const decay = Math.max(0, 1 - d / 1400);
+          const w = (decay * decay) / (d * d);
           num += lm.h * w;
           den += w;
         }
       }
-      if (den > 0) return Math.round(num / den);
-
-      let best = 45, bestD = 2000;
-      for (const pk of HK100_DATA) {
+      // 同時參考全港 210 個三角網測站（含低海拔測站）
+      for (let i = 0; i < PEAKS_DATA.length; i++) {
+        const pk = PEAKS_DATA[i];
         const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
-        if (d < bestD) {
-          bestD = d;
-          best = Math.max(20, pk.height * Math.max(0.15, 1 - d / 2400));
+        if (d < 45) return pk.height;
+        if (d < 1200) {
+          const decay = Math.max(0, 1 - d / 1200);
+          const w = (decay * decay) / (d * d);
+          num += pk.height * w;
+          den += w;
         }
       }
-      return Math.round(best);
+      if (den > 0) return Math.round(num / den);
+      return 35;
+    }
+
+    async function fetchRealDemElevations(points) {
+      try {
+        // Open-Meteo Elevation API 支援單次傳入最多 100 個座標點，回傳 Copernicus 30m 精準地形高程
+        const step = Math.max(1, Math.ceil(points.length / 80));
+        const subPts = [];
+        const subIdx = [];
+        for (let i = 0; i < points.length; i += step) {
+          subPts.push(points[i]);
+          subIdx.push(i);
+        }
+        if (subIdx[subIdx.length - 1] !== points.length - 1) {
+          subPts.push(points[points.length - 1]);
+          subIdx.push(points.length - 1);
+        }
+
+        const lats = subPts.map(p => p[0].toFixed(5)).join(",");
+        const lngs = subPts.map(p => p[1].toFixed(5)).join(",");
+        const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`);
+        if (!res.ok) return null;
+        const data = await res.json();
+        const rawEles = data?.elevation;
+        if (!Array.isArray(rawEles) || rawEles.length !== subPts.length) return null;
+
+        subPts.forEach((pt, idx) => {
+          const h = Math.max(0, Math.round(rawEles[idx]));
+          demElevationCache.set(`${pt[0].toFixed(4)},${pt[1].toFixed(4)}`, h);
+        });
+
+        // 線性插值回完整 110 個取樣點
+        const fullEles = new Array(points.length);
+        for (let k = 0; k < subIdx.length - 1; k++) {
+          const i0 = subIdx[k], i1 = subIdx[k + 1];
+          const e0 = Math.max(0, rawEles[k]), e1 = Math.max(0, rawEles[k + 1]);
+          for (let j = i0; j <= i1; j++) {
+            const t = i1 > i0 ? (j - i0) / (i1 - i0) : 0;
+            fullEles[j] = Math.round(e0 + (e1 - e0) * t);
+          }
+        }
+        return fullEles;
+      } catch {
+        return null;
+      }
     }
 
     function resamplePolylineByDistance(coords, numSamples = 110) {
@@ -2492,11 +2592,14 @@
       return { points, cumKm, totalKm: totalM / 1000 };
     }
 
+    let elevDrawToken = 0;
+
     function drawElevationProfile(coords, totalDistKm, maxElev, realEles = null) {
       const box = document.getElementById("elev-profile-box");
       const canvas = document.getElementById("elev-canvas");
       const ctx = canvas.getContext("2d");
       box.style.display = "block";
+      const myToken = ++elevDrawToken;
 
       let sampleCoords, eles, cumKmArr, displayTotalKm;
 
@@ -2526,6 +2629,14 @@
         cumKmArr = resampled.cumKm;
         displayTotalKm = resampled.totalKm > 0 ? resampled.totalKm : totalDistKm;
         eles = sampleCoords.map(([lat, lng]) => estimatePointElevation(lat, lng));
+
+        // 異步向 30m 衛星高程庫 (DEM) 請求真實路線高程，取得後即時重繪為精確海拔曲線！
+        fetchRealDemElevations(sampleCoords).then(demEles => {
+          if (demEles && myToken === elevDrawToken) {
+            eles = demEles;
+            renderChart();
+          }
+        });
       }
 
       const minE = Math.min(...eles);
