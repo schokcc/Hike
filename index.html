@@ -726,6 +726,12 @@
             <option value="done">已完成</option>
             <option value="undone">未完成</option>
           </select>
+          <select id="trail-roster-sort" class="filter-select" onchange="renderTrailRoster()">
+            <option value="dist_desc">距離：長 ➔ 短</option>
+            <option value="dist_asc">距離：短 ➔ 長</option>
+            <option value="diff_desc">難度：高 ➔ 低</option>
+            <option value="name">名稱</option>
+          </select>
         </div>
         <div style="max-height:52vh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
           <table class="roster-table">
@@ -1669,10 +1675,14 @@
     function highlightSelectedRoute(coords) {
       selectedRouteLayer.clearLayers();
       if (!coords || coords.length < 2) return;
-      L.polyline(coords, { color: "#ffffff", weight: 11, opacity: 0.92, lineCap: "round", lineJoin: "round" }).addTo(selectedRouteLayer);
+      const outer = L.polyline(coords, { color: "#ffffff", weight: 11, opacity: 0.92, lineCap: "round", lineJoin: "round" }).addTo(selectedRouteLayer);
       const inner = L.polyline(coords, { color: "#0ea5e9", weight: 6, opacity: 1, lineCap: "round", lineJoin: "round" }).addTo(selectedRouteLayer);
-      selectedRouteLayer.bringToFront();
-      map.fitBounds(inner.getBounds(), { paddingTopLeft: [30, 110], paddingBottomRight: [30, Math.round(window.innerHeight * 0.48)], maxZoom: 14 });
+      // LayerGroup 沒有 bringToFront，改對個別線段執行
+      if (outer.bringToFront) outer.bringToFront();
+      if (inner.bringToFront) inner.bringToFront();
+      try {
+        map.fitBounds(inner.getBounds(), { paddingTopLeft: [30, 110], paddingBottomRight: [30, Math.round(window.innerHeight * 0.48)], maxZoom: 14 });
+      } catch (_) {}
     }
 
     function openPeakDetail(pk, isHk100) {
@@ -2135,7 +2145,7 @@ Google地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng
             <td><strong>${ch.name}</strong></td>
             <td>${ch.distKm} km</td>
             <td>${ch.elevGain || "--"} m</td>
-            <td>難${ch.diff}★</td>
+            <td>${ch.diff}★</td>
             <td>${ch.estHours || "--"} h</td>
           </tr>
         `;
@@ -2146,6 +2156,7 @@ Google地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng
       const kw = (document.getElementById("trail-roster-search")?.value || "").trim().toLowerCase();
       const grp = document.getElementById("trail-roster-group")?.value || "all";
       const st = document.getElementById("trail-roster-status")?.value || "all";
+      const sort = document.getElementById("trail-roster-sort")?.value || "dist_desc";
       let list = TRAILS_4_DATA.filter(tr => {
         if (String(tr.id || "").startsWith("mb_") || String(tr.trailName || "").includes("越野單車")) return false;
         if (kw && !(tr.section || tr.trailName || "").toLowerCase().includes(kw)) return false;
@@ -2155,6 +2166,13 @@ Google地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng
         if (st === "undone" && done) return false;
         return true;
       });
+      list.sort((a, b) => {
+        if (sort === "dist_desc") return (b.distKm || 0) - (a.distKm || 0);
+        if (sort === "dist_asc") return (a.distKm || 0) - (b.distKm || 0);
+        if (sort === "diff_desc") return (b.diff || 0) - (a.diff || 0);
+        if (sort === "name") return (a.section || a.trailName || "").localeCompare(b.section || b.trailName || "", "zh-HK");
+        return 0;
+      });
       document.getElementById("roster-trail-tbody").innerHTML = list.map(tr => {
         const done = appState.completedTrails.includes(tr.id);
         const estH = tr.estHours || Number((tr.distKm / 3.2).toFixed(1));
@@ -2163,7 +2181,7 @@ Google地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng
             <td>${done ? "✅" : "⬜"}</td>
             <td><strong>${tr.section || tr.trailName}</strong><div style="font-size:10px;color:#64748b;">${tr.trailName || ""}</div></td>
             <td>${tr.distKm} km</td>
-            <td>難${tr.diff}★</td>
+            <td>${tr.diff}★</td>
             <td>${estH} h</td>
           </tr>
         `;
