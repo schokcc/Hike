@@ -133,9 +133,11 @@
 
     /* ================= 圖層複選與底圖切換面板 ================= */
     .layer-panel {
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
       position: absolute; top: calc(var(--safe-top) + 56px); right: 10px; z-index: 1050;
       background: var(--bg-panel); backdrop-filter: blur(12px);
-      width: 295px; max-height: 76vh; overflow-y: auto;
+      width: 295px; max-height: min(76vh, calc(100vh - 120px)); overflow-y: auto; overflow-x: hidden;
       border-radius: 16px; padding: 14px;
       box-shadow: var(--shadow-lg); border: 1px solid var(--border-light);
       display: none;
@@ -488,7 +490,7 @@
       <input type="checkbox" id="toggle-seasonal" checked onchange="syncLayers()" />
     </label>
 
-    <div data-mode-hk><div class="layer-section-title">四大遠足徑、歷史古道及郊遊徑</div>
+    <div class="layer-section-title">四大遠足徑、歷史古道及郊遊徑</div>
     <label class="toggle-row">
       <span><i class="legend-line" style="background:#1d4ed8;"></i>麥理浩徑 (1-10段)</span>
       <input type="checkbox" id="toggle-maclehose" checked onchange="syncLayers()" />
@@ -565,7 +567,7 @@
         <button class="circle-icon-btn" onclick="closeMobileFilterModal()">✕</button>
       </div>
 
-      <div data-mode-hk><div class="layer-section-title">登頂狀態與體能難度（難度僅篩選路線）</div>
+      <div class="layer-section-title">登頂狀態與體能難度（難度僅篩選路線）</div>
       <div class="chip-grid" id="m-diff-chips">
         <div class="m-chip active" data-val="all" onclick="setDiffFilter('all')">全部顯示</div>
         <div class="m-chip" data-val="unclimbed" onclick="setDiffFilter('unclimbed')">未登頂</div>
@@ -575,7 +577,7 @@
         <div class="m-chip" data-val="hard" onclick="setDiffFilter('hard')">難行 (4-5★)</div>
       </div>
 
-      <div data-mode-hk><div class="layer-section-title">路線距離（僅顯示路線）</div>
+      <div class="layer-section-title">路線距離（僅顯示路線）</div>
       <div class="chip-grid" id="m-dist-chips">
         <div class="m-chip active" data-val="all" onclick="syncFilterControls('dist', 'all')">不限距離</div>
         <div class="m-chip" data-val="short" onclick="syncFilterControls('dist', 'short')">5 km 以下</div>
@@ -583,7 +585,7 @@
         <div class="m-chip" data-val="long" onclick="syncFilterControls('dist', 'long')">10 km 以上</div>
       </div>
 
-      <div data-mode-hk><div class="layer-section-title">路線預計時長（僅顯示路線）</div>
+      <div class="layer-section-title">路線預計時長（僅顯示路線）</div>
       <div class="chip-grid" id="m-time-chips">
         <div class="m-chip active" data-val="all" onclick="syncFilterControls('time', 'all')">不限時長</div>
         <div class="m-chip" data-val="3h" onclick="syncFilterControls('time', '3h')">3 小時內</div>
@@ -591,7 +593,7 @@
         <div class="m-chip" data-val="5h+" onclick="syncFilterControls('time', '5h+')">5 小時以上</div>
       </div>
 
-      <div data-mode-hk><div class="layer-section-title">季節賞景與日出日落熱點</div>
+      <div class="layer-section-title">季節賞景與日出日落熱點</div>
       <div class="chip-grid" id="m-season-chips">
         <div class="m-chip active" data-val="current" onclick="syncFilterControls('season', 'current')">🌸 當季推薦</div>
         <div class="m-chip" data-val="all" onclick="syncFilterControls('season', 'all')">全部顯示</div>
@@ -904,8 +906,11 @@
         </div>
       </div>
 
-      <!-- <div id="roster-body-jp" class="roster-body" style="display:none;max-height:60vh;overflow:auto;padding:8px;"></div>
-      我的 GPX 頁 -->
+      <!-- 日本清單頁 -->
+      <div id="roster-page-jp" style="display:none;">
+        <div id="roster-body-jp" style="max-height:60vh;overflow:auto;padding:4px;"></div>
+      </div>
+
       <div id="roster-page-gpx" style="display:none;">
         <div style="font-size:12px;color:#64748b;margin-bottom:8px;">匯入的 GPX 會出現在此。可改名、選擇是否顯示於地圖或匯出已更新資料庫 JSON。</div>
         <div style="display:flex; gap:8px; margin-bottom:10px;">
@@ -1964,7 +1969,10 @@
         const curW = getWeatherEmojiAndText(curCode);
         const todayMin = fndToday?.forecastMintemp?.value ?? Math.round((data?.daily?.temperature_2m_min?.[0] ?? latestGlobalTemp - 2) + tempBias);
         const todayMax = fndToday?.forecastMaxtemp?.value ?? Math.round((data?.daily?.temperature_2m_max?.[0] ?? latestGlobalTemp + 2) + tempBias);
-        document.getElementById("mobile-weather-pill").textContent = `${curW.icon} ${latestGlobalTemp}°C (${todayMin}~${todayMax}°)`;
+        if (appMode !== "jp") {
+          const pill = document.getElementById("mobile-weather-pill");
+          if (pill) pill.textContent = `${curW.icon} ${latestGlobalTemp}°C (${todayMin}~${todayMax}°)`;
+        }
 
         const hTemps = (data?.hourly?.temperature_2m || []).slice(0, 6).map(t => t + tempBias);
         const nextMin = hTemps.length ? Math.round(Math.min(...hTemps)) : Math.min(latestGlobalTemp, todayMin);
@@ -2077,10 +2085,13 @@
     let sheetState = "closed";
 
     function openSheetHalf() {
-      sheetEl.classList.remove("full");
-      sheetEl.classList.add("half");
+      const el = sheetEl || document.getElementById("info-sheet");
+      if (!el) { console.error("info-sheet missing"); return; }
+      el.classList.remove("full");
+      el.classList.add("half");
       sheetState = "half";
-      document.getElementById("sheet-drag-hint").textContent = "▲ 上拉展開 / 下拉關閉";
+      const hint = document.getElementById("sheet-drag-hint");
+      if (hint) hint.textContent = "▲ 上拉展開 / 下拉關閉";
     }
 
     function openSheetFull() {
@@ -2586,10 +2597,11 @@
     }
 
     function openPeakDetail(pk, isHk100) {
+      if (!pk) return;
       activeItem = { type: "peak", data: pk, isHk100 };
-      selectedRouteLayer.clearLayers();
-      document.getElementById("custom-facility-editor").style.display = "none";
-      document.getElementById("sheet-gpx-btn").style.display = "none";
+      try { if (selectedRouteLayer) selectedRouteLayer.clearLayers(); } catch(_){}
+      const _cfe = document.getElementById("custom-facility-editor"); if (_cfe) _cfe.style.display = "none";
+      const _sgb = document.getElementById("sheet-gpx-btn"); if (_sgb) _sgb.style.display = "none";
       const isDone = isPeakDone(pk.id) || (pk.hk100Id && isPeakDone(pk.hk100Id));
       const regShort = cleanRegionLabel(pk.region);
 
@@ -3303,8 +3315,12 @@
     let currentRosterTab = "hk100";
 
     function openRosterModal() {
-      switchRosterTab(currentRosterTab || "hk100");
-      document.getElementById("roster-modal").classList.add("open");
+      try {
+        const tab = currentRosterTab || (appMode === "jp" ? "jp" : "hk100");
+        switchRosterTab(tab);
+      } catch (e) { console.error("openRoster", e); }
+      const modal = document.getElementById("roster-modal");
+      if (modal) modal.classList.add("open");
     }
     function closeRosterModal() { document.getElementById("roster-modal").classList.remove("open"); }
 
@@ -3353,14 +3369,9 @@
 
 
     function switchRosterTab(tab) {
-      document.querySelectorAll(".roster-body").forEach(el => { el.style.display = "none"; });
-      const bodyMap = { hk100: "roster-body-hk100", challenge: "roster-body-challenge", trail: "roster-body-trail", trig: "roster-body-trig", gpx: "roster-body-gpx", jp: "roster-body-jp" };
-      const bid = bodyMap[tab];
-      if (bid && document.getElementById(bid)) document.getElementById(bid).style.display = "";
-      if (tab === "jp") renderJapanRoster();
-
       currentRosterTab = tab;
-      ["hk100","trig","challenge","trail","gpx"].forEach(t => {
+      const pages = ["hk100","trig","challenge","trail","gpx","jp"];
+      pages.forEach(t => {
         const page = document.getElementById("roster-page-" + t);
         if (page) page.style.display = tab === t ? "block" : "none";
         const btn = document.getElementById("roster-tab-" + t);
@@ -3374,14 +3385,19 @@
         trail: "🥾 遠足徑與歷史古道",
         gpx: "📁 我的軌跡紀錄"
       };
-      document.getElementById("roster-modal-title").textContent = titles[tab] || "名冊";
-      if (tab === "hk100") renderRosterTable();
-      else if (tab === "trig") renderTrigRoster();
-      else if (tab === "challenge") renderChallengeRoster();
-      else if (tab === "trail") renderTrailRoster();
-      else renderGpxRoster();
+      const titleEl = document.getElementById("roster-modal-title");
+      if (titleEl) titleEl.textContent = titles[tab] || "名冊";
+      try {
+        if (tab === "hk100") renderRosterTable();
+        else if (tab === "trig") renderTrigRoster();
+        else if (tab === "challenge") renderChallengeRoster();
+        else if (tab === "trail") renderTrailRoster();
+        else if (tab === "gpx") renderGpxRoster();
+        else if (tab === "jp") renderJapanRoster();
+      } catch (err) { console.error("roster tab error", tab, err); }
     }
 
+    
     function renderTrigRoster() {
       const kw = (document.getElementById("trig-roster-search")?.value || "").trim().toLowerCase();
       const reg = document.getElementById("trig-roster-region")?.value || "all";
@@ -3846,10 +3862,19 @@
       }
       const plannerBtn = document.getElementById("planner-toggle-btn-desk");
       if (plannerBtn) plannerBtn.style.display = isJp ? "none" : "";
-      // hide weather / water advice UI in JP
-      const weatherBox = document.getElementById("summit-forecast-box");
-      if (weatherBox) weatherBox.style.display = "none";
-      const topWeather = document.getElementById("top-weather") || document.querySelector(".weather-chip, #wx-temp");
+      // 日本模式：隱藏香港天氣
+      const weatherEls = [
+        document.getElementById("summit-forecast-box"),
+        document.getElementById("mobile-weather-pill"),
+        document.getElementById("weather-strip"),
+        document.querySelector(".weather-pill"),
+        document.querySelector(".weather-strip")
+      ];
+      weatherEls.forEach(el => {
+        if (!el) return;
+        if (isJp) { el.dataset.prevDisplay = el.style.display; el.style.display = "none"; }
+        else { el.style.display = el.dataset.prevDisplay || ""; }
+      });
       // zoom limits
       if (isJp) {
         map.setMinZoom(4);
@@ -3940,95 +3965,85 @@
       if (appMode === "jp") renderJapanLayers();
     }
 
+    
     function openJapanPoiSheet(pk) {
+      if (!pk) return;
       activeItem = { type: "japan", data: pk };
-      const editor = document.getElementById("custom-facility-editor");
-      if (editor) editor.style.display = "none";
-      const gpxBtn = document.getElementById("sheet-gpx-btn");
-      if (gpxBtn) gpxBtn.style.display = "none";
-      document.getElementById("sheet-title").textContent = pk.name;
-      document.getElementById("sheet-badge").textContent = pk.listLabel || "日本";
-      document.getElementById("sheet-badge").className = "peak-badge hk100";
-      document.getElementById("sheet-subtitle").textContent = pk.height ? `${pk.height} m` : (pk.listLabel || "");
-      // hide water / weather / elev for JP POI
-      const waterRow = document.getElementById("advice-water")?.closest(".info-row, .meta-row, div");
-      const adviceBox = document.getElementById("route-advice-box") || document.getElementById("advice-box");
-      if (adviceBox) adviceBox.style.display = "none";
-      const elevBox = document.getElementById("elev-profile-box");
-      if (elevBox) elevBox.style.display = "none";
-      const sbox = document.getElementById("summit-forecast-box");
-      if (sbox) sbox.style.display = "none";
-      // meta
+      try { if (selectedRouteLayer) selectedRouteLayer.clearLayers(); } catch(_){}
+      const hideIds = ["custom-facility-editor", "sheet-gpx-btn", "elev-profile-box", "summit-forecast-box", "route-advice-box"];
+      hideIds.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = "none"; });
+      // also hide water advice parent if present
+      const aw = document.getElementById("advice-water");
+      if (aw) { const p = aw.closest(".info-row, .meta-row, .meta-card, div"); if (p) p.style.display = "none"; }
+
+      const dates = (appState.climbDates && appState.climbDates[pk.id]) || [];
+      const done = dates.length > 0;
+      document.getElementById("sheet-title").textContent = pk.name || "日本地點";
+      const badge = document.getElementById("sheet-badge");
+      if (badge) { badge.textContent = pk.listLabel || "日本"; badge.className = "peak-badge hk100"; }
+      document.getElementById("sheet-subtitle").textContent = [pk.region, pk.height ? (pk.height + " m") : ""].filter(Boolean).join(" · ");
       ["meta-box-1","meta-box-2","meta-box-3","meta-box-4"].forEach(id => {
         const el = document.getElementById(id); if (el) el.style.display = "block";
       });
       document.getElementById("meta-1-label").textContent = pk.height ? "標高" : "編號";
-      document.getElementById("meta-1-val").textContent = pk.height ? `${pk.height} m` : String(pk.no);
+      document.getElementById("meta-1-val").textContent = pk.height ? (pk.height + " m") : String(pk.no || "");
       document.getElementById("meta-2-label").textContent = "分類";
       document.getElementById("meta-2-val").textContent = pk.listLabel || "";
       document.getElementById("meta-3-label").textContent = "編號";
-      document.getElementById("meta-3-val").textContent = String(pk.no);
+      document.getElementById("meta-3-val").textContent = String(pk.no || "");
       document.getElementById("meta-4-label").textContent = "狀態";
-      document.getElementById("meta-4-val").textContent = isPeakDone(pk.id) ? "已到訪" : "未到訪";
-      document.getElementById("sheet-terrains").innerHTML = `<span class="t-tag">🇯🇵 ${pk.listLabel || ""}</span>`;
+      document.getElementById("meta-4-val").textContent = done ? "已到訪" : "未到訪";
+      const terr = document.getElementById("sheet-terrains");
+      if (terr) terr.innerHTML = `<span class="t-tag">🇯🇵 ${pk.listLabel || ""}</span>`;
+      const dateList = dates.map(d => `<span class="t-tag" style="background:#dcfce7;color:#166534;">${d}</span>`).join(" ") || "<span style='color:#94a3b8;'>尚未記錄</span>";
       document.getElementById("sheet-body").innerHTML = `
         <div class="info-row">📍 <strong>座標：</strong>${Number(pk.lat).toFixed(5)}, ${Number(pk.lng).toFixed(5)}</div>
-        <div class="info-row">🏷 <strong>說明：</strong>日本模式純紀錄與地圖標記，無交通／補給／連走。</div>
+        <div class="info-row">🏷 <strong>分類：</strong>${pk.listLabel || "—"} No.${pk.no || "—"}</div>
+        <div class="info-row" style="margin-top:8px;"><strong>📅 到訪日期</strong></div>
+        <div style="margin:6px 0; display:flex; flex-wrap:wrap; gap:4px;">${dateList}</div>
+        <div style="display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;">
+          <input type="date" id="jp-visit-date" value="${new Date().toISOString().slice(0,10)}"
+            style="flex:1; min-width:140px; padding:8px 10px; border:1px solid #e2e8f0; border-radius:10px; font-size:13px;" />
+          <button class="btn" style="padding:8px 12px;" onclick="addJapanVisitDate()">＋ 加入日期</button>
+        </div>
+        <div class="info-row" style="margin-top:10px;color:#64748b;font-size:12px;">日本模式純紀錄，無交通／補給／連走。</div>
       `;
       const btn = document.getElementById("sheet-check-btn");
-      const done = isPeakDone(pk.id);
-      btn.className = done ? "btn-check done" : "btn-check";
-      btn.textContent = done ? "🏅 已到訪（點擊取消）" : "✓ 標記已到訪";
-      btn.onclick = () => {
-        if (isPeakDone(pk.id)) delete appState.climbDates[pk.id];
-        else appState.climbDates[pk.id] = [new Date().toISOString().slice(0,10)];
-        saveState();
-        openJapanPoiSheet(pk);
-        renderJapanLayers();
-      };
-      openSheetHalf();
+      if (btn) {
+        btn.className = done ? "btn-check done" : "btn-check";
+        btn.textContent = done ? "🏅 已到訪（點擊清除全部日期）" : "✓ 標記今日已到訪";
+        btn.onclick = () => {
+          if (!appState.climbDates) appState.climbDates = {};
+          if (isPeakDone(pk.id)) {
+            delete appState.climbDates[pk.id];
+          } else {
+            const today = new Date().toISOString().slice(0,10);
+            appState.climbDates[pk.id] = [today];
+          }
+          saveState();
+          openJapanPoiSheet(pk);
+          try { renderJapanLayers(); } catch(_){}
+        };
+      }
+      try { openSheetHalf(); } catch(e) { console.error(e); }
     }
 
-function openJapanPeakSheet(pk) {
-      activeItem = { type: "japan", data: pk };
-      document.getElementById("custom-facility-editor").style.display = "none";
-      document.getElementById("sheet-gpx-btn").style.display = "none";
-      document.getElementById("sheet-title").textContent = pk.name;
-      document.getElementById("sheet-badge").textContent = `日本名山 · No.${pk.no}`;
-      document.getElementById("sheet-badge").className = "peak-badge hk100";
-      document.getElementById("sheet-subtitle").textContent = `${pk.region} · ${pk.height} m`;
-      ["meta-box-1","meta-box-2","meta-box-3","meta-box-4"].forEach(id => {
-        const el = document.getElementById(id); if (el) el.style.display = "block";
-      });
-      document.getElementById("meta-1-label").textContent = "標高";
-      document.getElementById("meta-1-val").textContent = `${pk.height} m`;
-      document.getElementById("meta-2-label").textContent = "地區";
-      document.getElementById("meta-2-val").textContent = pk.region;
-      document.getElementById("meta-3-label").textContent = "編號";
-      document.getElementById("meta-3-val").textContent = String(pk.no);
-      document.getElementById("meta-4-label").textContent = "狀態";
-      document.getElementById("meta-4-val").textContent = isPeakDone(pk.id) ? "已登頂" : "未登頂";
-      document.getElementById("sheet-terrains").innerHTML = `<span class="t-tag">🇯🇵 日本名山</span>`;
-      document.getElementById("sheet-body").innerHTML = `
-        <div class="info-row">📍 <strong>座標：</strong>${Number(pk.lat).toFixed(5)}, ${Number(pk.lng).toFixed(5)}</div>
-        <div class="info-row">🏔 <strong>說明：</strong>日本模式僅作登頂紀錄與地圖標記，不含交通／補給／連走。</div>
-      `;
-      document.getElementById("elev-profile-box").style.display = "none";
-      const sbox = document.getElementById("summit-forecast-box");
-      if (sbox) sbox.style.display = "none";
-      const btn = document.getElementById("sheet-check-btn");
-      const done = isPeakDone(pk.id);
-      btn.className = done ? "btn-check done" : "btn-check";
-      btn.textContent = done ? "🏅 已登頂（點擊取消）" : "✓ 標記已登頂";
-      btn.onclick = () => {
-        if (isPeakDone(pk.id)) delete appState.climbDates[pk.id];
-        else appState.climbDates[pk.id] = [new Date().toISOString().slice(0,10)];
-        saveState();
-        openJapanPeakSheet(pk);
-        applyAppMode();
-      };
-      openSheetHalf();
+    function addJapanVisitDate() {
+      if (!activeItem || activeItem.type !== "japan" || !activeItem.data) return;
+      const pk = activeItem.data;
+      const input = document.getElementById("jp-visit-date");
+      const d = (input && input.value) || new Date().toISOString().slice(0,10);
+      if (!appState.climbDates) appState.climbDates = {};
+      const arr = appState.climbDates[pk.id] || [];
+      if (!arr.includes(d)) arr.push(d);
+      arr.sort();
+      appState.climbDates[pk.id] = arr;
+      saveState();
+      openJapanPoiSheet(pk);
+      try { renderJapanLayers(); } catch(_){}
     }
+
+    function openJapanPeakSheet(pk) { openJapanPoiSheet(pk); }
 
 
     loadDatabases().then(() => { try { applyAppMode(); } catch(_){} });
