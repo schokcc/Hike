@@ -527,7 +527,7 @@
   </div>
 
   <!-- 桌面版底部多維度篩選列 -->
-  <div class="desktop-filter-bar">
+  <div class="desktop-filter-bar" data-mode-hk id="desktop-filter-bar">
     <button class="filter-chip active" data-filter="all" onclick="setDiffFilter('all')">全部</button>
     <button class="filter-chip" data-filter="unclimbed" onclick="setDiffFilter('unclimbed')">未登頂</button>
     <button class="filter-chip" data-filter="completed" onclick="setDiffFilter('completed')">已登頂</button>
@@ -653,7 +653,7 @@
         </div>
       </div>
 
-      <div class="smart-advice-grid" id="smart-advice-box">
+      <div class="smart-advice-grid" id="smart-advice-box" data-mode-hk>
         <div class="advice-card">
           ⏰ 建議最遲起步時間
           <strong id="advice-cutoff">--:--</strong>
@@ -2602,6 +2602,7 @@
       try { if (selectedRouteLayer) selectedRouteLayer.clearLayers(); } catch(_){}
       const _cfe = document.getElementById("custom-facility-editor"); if (_cfe) _cfe.style.display = "none";
       const _sgb = document.getElementById("sheet-gpx-btn"); if (_sgb) _sgb.style.display = "none";
+      const _sab = document.getElementById("smart-advice-box"); if (_sab && appMode !== "jp") _sab.style.display = "";
       const isDone = isPeakDone(pk.id) || (pk.hk100Id && isPeakDone(pk.hk100Id));
       const regShort = cleanRegionLabel(pk.region);
 
@@ -3887,6 +3888,57 @@
       // layer panel: show/hide HK-only sections
       document.querySelectorAll("[data-mode-hk]").forEach(el => { el.style.display = isJp ? "none" : ""; });
       document.querySelectorAll("[data-mode-jp]").forEach(el => { el.style.display = isJp ? "" : "none"; });
+      // 日本模式：隱藏香港專用圖層區塊與底部篩選列
+      const hkOnlySelectors = [
+        "#mobile-filter-bar", ".mobile-filter-bar", "#filter-bar", ".filter-bar",
+        "#desktop-filter-row", "#desktop-filter-bar", ".desktop-filter-bar", ".chip-row", "#status-filter-row", "#smart-advice-box"
+      ];
+      hkOnlySelectors.forEach(sel => {
+        document.querySelectorAll(sel).forEach(el => {
+          if (isJp) {
+            if (!el.dataset.jpHide) el.dataset.jpHide = el.style.display || "";
+            el.style.display = "none";
+          } else if (el.dataset.jpHide !== undefined) {
+            el.style.display = el.dataset.jpHide;
+          }
+        });
+      });
+      // 圖層面板內：非日本區塊的 section titles 與香港勾選
+      const lp = document.getElementById("layer-panel");
+      if (lp) {
+        lp.querySelectorAll(".layer-section-title, .toggle-row, label.layer-item, label.toggle-row, select.filter-select").forEach(el => {
+          if (el.closest("#jp-layer-panel") || el.closest("[data-mode-jp]") || el.id === "basemap-select" || el.closest(".layer-header-actions")) return;
+          // hide HK layer toggles when JP
+          const txt = el.textContent || "";
+          const isHkBit = /香港|標高柱|遠足|麥理浩|衛奕信|鳳凰|港島徑|古道|郊遊|季節|日出|日落|登頂狀態|難度|路線距離|時長/.test(txt)
+            || (el.id && /toggle-(hk|maclehose|wilson|lantau|hktrail|ancient|country|posts|seasonal|challenge)/.test(el.id))
+            || (el.htmlFor && /toggle-/.test(el.htmlFor));
+          if (el.tagName === "SELECT" && el.id === "basemap-select") return;
+          if (el.classList.contains("layer-section-title") && /底圖/.test(txt)) return;
+          if (isHkBit || (el.classList.contains("layer-section-title") && !/底圖|日本/.test(txt))) {
+            if (isJp) {
+              if (!el.dataset.jpHide) el.dataset.jpHide = el.style.display || "";
+              el.style.display = "none";
+              // also hide following sibling toggles until next section - handled by text match on each
+            } else if (el.dataset.jpHide !== undefined) {
+              el.style.display = el.dataset.jpHide;
+            }
+          }
+        });
+        // hide individual HK checkboxes by id
+        ["toggle-hk100","toggle-peaks","toggle-seasonal","toggle-maclehose","toggle-wilson","toggle-lantau","toggle-hktrail","toggle-ancient","toggle-country","toggle-posts","toggle-challenge","toggle-contour-overlay","season-filter"].forEach(id => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          const row = el.closest("label, .toggle-row, .layer-item") || el;
+          if (isJp) {
+            if (!row.dataset.jpHide) row.dataset.jpHide = row.style.display || "";
+            row.style.display = "none";
+          } else if (row.dataset.jpHide !== undefined) {
+            row.style.display = row.dataset.jpHide;
+          }
+        });
+      }
+
 
       if (isJp) {
         if (typeof plannerMode !== "undefined" && plannerMode) {
@@ -3970,7 +4022,12 @@
       if (!pk) return;
       activeItem = { type: "japan", data: pk };
       try { if (selectedRouteLayer) selectedRouteLayer.clearLayers(); } catch(_){}
-      const hideIds = ["custom-facility-editor", "sheet-gpx-btn", "elev-profile-box", "summit-forecast-box", "route-advice-box"];
+      const hideIds = ["custom-facility-editor", "sheet-gpx-btn", "elev-profile-box", "summit-forecast-box", "route-advice-box", "advice-box", "sheet-advice", "latest-start-box"];
+      // hide any element mentioning 最遲起步 / 帶備飲水
+      document.querySelectorAll("#info-sheet .info-row, #info-sheet .meta-card, #info-sheet .advice-card, #info-sheet [id*='advice']").forEach(el => {
+        const t = el.textContent || "";
+        if (/最遲起步|帶備飲水|最少.*L/.test(t)) el.style.display = "none";
+      });
       hideIds.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = "none"; });
       // also hide water advice parent if present
       const aw = document.getElementById("advice-water");
@@ -4024,6 +4081,17 @@
           openJapanPoiSheet(pk);
           try { renderJapanLayers(); } catch(_){}
         };
+      }
+      
+      // 再次隱藏香港路線專用提示（避免 CSS 殘留）
+      document.querySelectorAll("#info-sheet .advice-card, #info-sheet #advice-start, #info-sheet #advice-water").forEach(el => {
+        const row = el.closest(".meta-card, .info-row, .advice-card, div") || el;
+        row.style.display = "none";
+      });
+      const startBox = Array.from(document.querySelectorAll("#info-sheet div, #info-sheet span")).find(el => /最遲起步/.test(el.textContent||""));
+      if (startBox) {
+        const box = startBox.closest("div[style], .meta-card, .info-row") || startBox.parentElement;
+        if (box) box.style.display = "none";
       }
       try { openSheetHalf(); } catch(e) { console.error(e); }
     }
