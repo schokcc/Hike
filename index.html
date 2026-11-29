@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="香港山遊誌" />
+  <meta name="apple-mobile-web-app-title" content="山遊誌" />
   <meta name="theme-color" content="#0f172a" />
-  <title>香港山遊誌 HK Trail Atlas · 香港行山圖鑑</title>
+  <title>山遊誌 Trail Journal · 香港・日本名山紀錄</title>
 
   <link id="apple-touch-icon" rel="apple-touch-icon" />
   <link id="pwa-manifest" rel="manifest" />
@@ -356,7 +356,7 @@
   <div class="top-bar">
     <div class="brand-card">
       <div class="brand-header-row">
-        <div class="brand-title">🏔️ 香港山遊誌</div>
+        <div class="brand-title">🏔️ 山遊誌</div>
         <div class="weather-pill" id="mobile-weather-pill" onclick="toggleWeatherStrip()">載入天氣...</div>
       </div>
       <div class="progress-mini">
@@ -449,11 +449,15 @@
     </div>
 
     <div class="layer-section-title">底圖來源</div>
-    <select id="basemap-select" class="filter-select" style="width:100%; margin-bottom:6px;" onchange="switchBasemap(this.value)">
-      <option value="landsd_topo">🇭🇰 香港地政總署 · 地形圖 (高精細)</option>
-      <option value="opentopo_contour">🗻 戶外等高線山徑圖 (OpenTopoMap)</option>
-      <option value="landsd_imagery">🛰️ 香港地政總署 · 航空影像圖</option>
-      <option value="esri_hillshade">🏔️ 立體山脈陰影地形底圖</option>
+        <select id="basemap-select" class="filter-select" style="width:100%; margin-bottom:6px;" onchange="switchBasemap(this.value)">
+      <option value="landsd_topo">HK 香港地政總署・地形圖</option>
+      <option value="landsd_imagery">HK 香港地政總署・影像圖</option>
+      <option value="opentopo_contour">OpenTopoMap（含香港標籤）</option>
+      <option value="opentopo_world">OpenTopoMap（全球／日本）</option>
+      <option value="gsi_std">JP 国土地理院 標準地図</option>
+      <option value="gsi_pale">JP 国土地理院 淡色地図</option>
+      <option value="osm">OpenStreetMap</option>
+      <option value="esri">ESRI 淺色底圖</option>
     </select>
     <label class="toggle-row" style="padding-top:2px;">
       <span>〰️ 疊加山脈地形等高線陰影</span>
@@ -1034,8 +1038,8 @@
       document.getElementById("apple-touch-icon").href = dataUrl;
 
       const manifest = {
-        name: "香港山遊誌 HK Trail Atlas",
-        short_name: "香港山遊誌",
+        name: "山遊誌 Trail Journal",
+        short_name: "山遊誌",
         start_url: "./index.html",
         display: "standalone",
         background_color: "#f7f4eb",
@@ -1138,15 +1142,35 @@
     const esriHill = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}", { maxNativeZoom: 15, maxZoom: 18, opacity: 0.48 });
     const esriGroup = L.layerGroup([esriBase, esriHill, landsdLabelTC]);
 
+    // 日本國土地理院標準地圖（日本模式專用，全球亦可）
+    const gsiStd = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", {
+      maxNativeZoom: 18, maxZoom: 18, attribution: "&copy; 国土地理院"
+    });
+    const gsiPale = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {
+      maxNativeZoom: 18, maxZoom: 18, attribution: "&copy; 国土地理院"
+    });
+    const osmWorld = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxNativeZoom: 19, maxZoom: 19, attribution: "&copy; OpenStreetMap"
+    });
+    const gsiGroup = L.layerGroup([gsiStd]);
+    const gsiPaleGroup = L.layerGroup([gsiPale]);
+    const osmGroup = L.layerGroup([osmWorld]);
+    const openTopoWorldGroup = L.layerGroup([openTopoBase]); // 無香港標籤，適合日本
+
     const contourHillshadeOverlay = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}", {
       maxNativeZoom: 15, maxZoom: 18, opacity: 0.34
     });
 
     function switchBasemap(val) {
-      [landsdTopoGroup, openTopoGroup, landsdImageryGroup, esriGroup].forEach(g => { if (map.hasLayer(g)) map.removeLayer(g); });
+      const all = [landsdTopoGroup, openTopoGroup, landsdImageryGroup, esriGroup, gsiGroup, gsiPaleGroup, osmGroup, openTopoWorldGroup];
+      all.forEach(g => { if (map.hasLayer(g)) map.removeLayer(g); });
       if (val === "landsd_topo") map.addLayer(landsdTopoGroup);
       else if (val === "opentopo_contour") map.addLayer(openTopoGroup);
       else if (val === "landsd_imagery") map.addLayer(landsdImageryGroup);
+      else if (val === "gsi_std") map.addLayer(gsiGroup);
+      else if (val === "gsi_pale") map.addLayer(gsiPaleGroup);
+      else if (val === "osm") map.addLayer(osmGroup);
+      else if (val === "opentopo_world") map.addLayer(openTopoWorldGroup);
       else map.addLayer(esriGroup);
     }
 
@@ -3728,6 +3752,10 @@
       const plannerBtn = document.getElementById("planner-toggle-btn-desk");
       if (plannerBtn) plannerBtn.style.display = isJp ? "none" : "";
       if (isJp) {
+        // 香港地政總署圖只覆蓋香港 → 日本必須換全球／日本底圖
+        switchBasemap("gsi_std");
+        const sel = document.getElementById("basemap-select");
+        if (sel) sel.value = "gsi_std";
         if (typeof plannerMode !== "undefined" && plannerMode) {
           try { togglePlannerMode(); } catch (_) {}
         }
@@ -3751,6 +3779,9 @@
         }
       } else {
         if (layers.japan && map.hasLayer(layers.japan)) map.removeLayer(layers.japan);
+        switchBasemap("landsd_topo");
+        const sel = document.getElementById("basemap-select");
+        if (sel) sel.value = "landsd_topo";
         try { renderAllLayers(); } catch (_) {}
         try { map.setView([22.35, 114.15], 11); } catch (_) {}
       }
