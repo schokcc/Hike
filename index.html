@@ -1125,58 +1125,77 @@
      */
     let trailGraphNodes = [];
     let trailGraphAdj = [];
+    let trailGraphHash = null; // spatial hash: key -> [nodeIdx...]
+    const GRAPH_CELL = 0.00025; // ~28m
 
-    function buildTrailRoutingGraph() {
+    function graphCellKey(lat, lng) {
+      return (Math.floor(lat / GRAPH_CELL) + "," + Math.floor(lng / GRAPH_CELL));
+    }
+
+    function buildTrailGraphHash() {
+      trailGraphHash = new Map();
+      for (let i = 0; i < trailGraphNodes.length; i++) {
+        const n = trailGraphNodes[i];
+        const k = graphCellKey(n.lat, n.lng);
+        if (!trailGraphHash.has(k)) trailGraphHash.set(k, []);
+        trailGraphHash.get(k).push(i);
+      }
+    }
+
+    /** 載入預編譯路由圖（避免手機端 O(N²) 建圖） */
+    async function loadPrecompiledRoutingGraph() {
+      try {
+        const g = await fetchFirstAvailable(["./osm_routing_graph.json"]);
+        if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.adj)) return false;
+        trailGraphNodes = g.nodes.map((p, i) => ({
+          lat: p[0], lng: p[1],
+          trails: new Set(),
+          isEndpoint: false
+        }));
+        trailGraphAdj = g.adj.map(edges =>
+          (edges || []).map(e => ({ to: e.t, w: e.w, trailName: e.n || "" }))
+        );
+        buildTrailGraphHash();
+        console.log("[route] precompiled graph nodes=", trailGraphNodes.length);
+        return true;
+      } catch (err) {
+        console.warn("[route] precompiled graph load failed", err);
+        return false;
+      }
+    }
+
+    /** 後備：僅用官方四徑＋經典路線建小圖 */
+    function buildTrailRoutingGraphFallback() {
       trailGraphNodes = [];
       trailGraphAdj = [];
-
+      const MERGE = 28;
       const allTrails = [
         ...TRAILS_4_DATA.map(t => ({ name: t.trailName || t.section, coords: t.coords || [] })),
-        ...CHALLENGE_DATA.map(c => ({ name: c.name, coords: c.coords || [] })),
-        // OSM 行山／行人徑子集，加強連走規劃真實度
-        ...(Array.isArray(OSM_HIKE_PATHS) ? OSM_HIKE_PATHS.map(p => ({
-          name: p.name || p.highway || "osm",
-          coords: p.coords || []
-        })) : [])
+        ...CHALLENGE_DATA.map(c => ({ name: c.name, coords: c.coords || [] }))
       ];
-
       allTrails.forEach(tr => {
-        const coords = tr.coords;
+        const coords = tr.coords || [];
         let prevIdx = -1;
         for (let i = 0; i < coords.length; i++) {
-          const [lat, lng] = coords[i];
-          const isEndpoint = (i === 0 || i === coords.length - 1);
-          if (!isEndpoint && prevIdx >= 0) {
-            const dPrev = getDistanceMeters(trailGraphNodes[prevIdx].lat, trailGraphNodes[prevIdx].lng, lat, lng);
-            if (dPrev < 65) continue;
-          }
-
+          const lat = coords[i][0], lng = coords[i][1];
           let nodeIdx = -1;
+          const k = graphCellKey(lat, lng);
+          // local search only via temporary scan of nearby existing nodes (small)
           for (let j = 0; j < trailGraphNodes.length; j++) {
-            if (getDistanceMeters(trailGraphNodes[j].lat, trailGraphNodes[j].lng, lat, lng) <= 45) {
-              nodeIdx = j;
-              break;
+            if (getDistanceMeters(trailGraphNodes[j].lat, trailGraphNodes[j].lng, lat, lng) <= MERGE) {
+              nodeIdx = j; break;
             }
           }
           if (nodeIdx === -1) {
             nodeIdx = trailGraphNodes.length;
-            trailGraphNodes.push({
-              lat, lng,
-              trails: new Set([tr.name]),
-              isEndpoint
-            });
+            trailGraphNodes.push({ lat, lng, trails: new Set([tr.name]), isEndpoint: (i===0||i===coords.length-1) });
             trailGraphAdj.push([]);
           } else {
             trailGraphNodes[nodeIdx].trails.add(tr.name);
-            if (isEndpoint) trailGraphNodes[nodeIdx].isEndpoint = true;
           }
-
           if (prevIdx !== -1 && prevIdx !== nodeIdx) {
-            const w = getDistanceMeters(
-              trailGraphNodes[prevIdx].lat, trailGraphNodes[prevIdx].lng,
-              trailGraphNodes[nodeIdx].lat, trailGraphNodes[nodeIdx].lng
-            );
-            if (w <= 600) {
+            const w = getDistanceMeters(trailGraphNodes[prevIdx].lat, trailGraphNodes[prevIdx].lng, trailGraphNodes[nodeIdx].lat, trailGraphNodes[nodeIdx].lng);
+            if (w <= 800) {
               trailGraphAdj[prevIdx].push({ to: nodeIdx, w, trailName: tr.name });
               trailGraphAdj[nodeIdx].push({ to: prevIdx, w, trailName: tr.name });
             }
@@ -1184,27 +1203,37 @@
           prevIdx = nodeIdx;
         }
       });
+      buildTrailGraphHash();
+    }
 
-      for (let i = 0; i < trailGraphNodes.length; i++) {
-        for (let j = i + 1; j < trailGraphNodes.length; j++) {
-          const d = getDistanceMeters(trailGraphNodes[i].lat, trailGraphNodes[i].lng, trailGraphNodes[j].lat, trailGraphNodes[j].lng);
-          if (d > 45 && d <= 55) {
-            trailGraphAdj[i].push({ to: j, w: d, trailName: "路口接駁" });
-            trailGraphAdj[j].push({ to: i, w: d, trailName: "路口接駁" });
-          }
-        }
-      }
+    async function buildTrailRoutingGraph() {
+      const ok = await loadPrecompiledRoutingGraph();
+      if (!ok) buildTrailRoutingGraphFallback();
     }
 
     function findNearestGraphNode(lat, lng, maxSearchM = 450) {
+      if (!trailGraphNodes.length) return { idx: -1, dist: Infinity };
+      if (!trailGraphHash) buildTrailGraphHash();
+      const maxCell = Math.ceil(maxSearchM / 28) + 1;
+      const baseI = Math.floor(lat / GRAPH_CELL);
+      const baseJ = Math.floor(lng / GRAPH_CELL);
       let bestIdx = -1, bestDist = Infinity;
-      for (let i = 0; i < trailGraphNodes.length; i++) {
-        const d = getDistanceMeters(lat, lng, trailGraphNodes[i].lat, trailGraphNodes[i].lng);
-        if (d < bestDist && d <= maxSearchM) {
-          bestDist = d;
-          bestIdx = i;
+      for (let rad = 0; rad <= maxCell; rad++) {
+        for (let di = -rad; di <= rad; di++) {
+          for (let dj = -rad; dj <= rad; dj++) {
+            if (rad > 0 && Math.abs(di) !== rad && Math.abs(dj) !== rad) continue;
+            const bucket = trailGraphHash.get((baseI + di) + "," + (baseJ + dj));
+            if (!bucket) continue;
+            for (let b = 0; b < bucket.length; b++) {
+              const i = bucket[b];
+              const d = getDistanceMeters(lat, lng, trailGraphNodes[i].lat, trailGraphNodes[i].lng);
+              if (d < bestDist) { bestDist = d; bestIdx = i; }
+            }
+          }
         }
+        if (bestIdx >= 0 && bestDist <= maxSearchM) break;
       }
+      if (bestDist > maxSearchM) return { idx: -1, dist: bestDist };
       return { idx: bestIdx, dist: bestDist };
     }
 
@@ -1311,9 +1340,6 @@
       TRAILS_4_DATA = await fetchFirstAvailable(["./trails_4_v3.json", "./trails_4_v2.json", "./trails_4.json"]);
       CHALLENGE_DATA = await fetchFirstAvailable(["./challenge_routes_v4.json", "./challenge_routes_v3.json", "./challenge_routes_v2.json", "./challenge_routes.json"]);
       SEASONAL_DATA = await fetchFirstAvailable(["./seasonal_spots.json"]);
-      try {
-        OSM_HIKE_PATHS = await fetchFirstAvailable(["./osm_hike_paths.json"]) || [];
-      } catch (_) { OSM_HIKE_PATHS = []; }
       const rawPosts = await fetchFirstAvailable(["./distance_posts_clean.json", "./distance_posts.json"]);
 
       HK100_DATA.forEach(h => { h.region = cleanRegionLabel(h.region); });
@@ -1327,7 +1353,7 @@
       );
 
       applyCustomOverrides();
-      buildTrailRoutingGraph();
+      await buildTrailRoutingGraph();
       renderSavedPlansUI();
       updateDashboard();
       renderAllLayers();
@@ -2606,46 +2632,62 @@
     function drawElevationProfile(coords, totalDistKm, maxElev, realEles = null) {
       const box = document.getElementById("elev-profile-box");
       const canvas = document.getElementById("elev-canvas");
+      if (!box || !canvas || !coords || coords.length < 2) {
+        if (box) box.style.display = "none";
+        return;
+      }
       const ctx = canvas.getContext("2d");
       box.style.display = "block";
-      const myToken = ++elevDrawToken;
 
-      let sampleCoords, eles, cumKmArr, displayTotalKm;
+      // cumulative arc length along coords
+      const seg = [0];
+      for (let i = 1; i < coords.length; i++) {
+        seg.push(seg[i-1] + getDistanceMeters(coords[i-1][0], coords[i-1][1], coords[i][0], coords[i][1]));
+      }
+      const totalM = seg[seg.length-1] || 1;
+      const distKm = totalDistKm > 0 ? totalDistKm : totalM / 1000;
 
-      if (realEles && realEles.length >= 2 && realEles.length === coords.length) {
-        const cum = [0];
-        for (let i = 1; i < coords.length; i++) {
-          cum.push(cum[i - 1] + getDistanceMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]) / 1000);
-        }
-        displayTotalKm = cum[cum.length - 1] || totalDistKm;
-        const step = Math.max(1, Math.floor(coords.length / 110));
-        sampleCoords = [];
-        eles = [];
-        cumKmArr = [];
-        for (let i = 0; i < coords.length; i += step) {
-          sampleCoords.push(coords[i]);
-          eles.push(realEles[i]);
-          cumKmArr.push(cum[i]);
-        }
-        if (sampleCoords[sampleCoords.length - 1] !== coords[coords.length - 1]) {
-          sampleCoords.push(coords[coords.length - 1]);
-          eles.push(realEles[realEles.length - 1]);
-          cumKmArr.push(cum[cum.length - 1]);
-        }
-      } else {
-        const resampled = resamplePolylineByDistance(coords, 110);
-        sampleCoords = resampled.points;
-        cumKmArr = resampled.cumKm;
-        displayTotalKm = resampled.totalKm > 0 ? resampled.totalKm : totalDistKm;
-        eles = sampleCoords.map(([lat, lng]) => estimatePointElevation(lat, lng));
-
-        // 異步向 30m 衛星高程庫 (DEM) 請求真實路線高程，取得後即時重繪為精確海拔曲線！
-        fetchRealDemElevations(sampleCoords).then(demEles => {
-          if (demEles && myToken === elevDrawToken) {
-            eles = demEles;
-            renderChart();
-          }
+      // elevation samples aligned to coords
+      let rawEles;
+      if (realEles && realEles.length === coords.length) {
+        rawEles = realEles.map(Number);
+      } else if (realEles && realEles.length >= 2) {
+        // resample realEles onto coord count by index ratio
+        rawEles = coords.map((_, i) => {
+          const t = i / (coords.length - 1) * (realEles.length - 1);
+          const j = Math.floor(t);
+          const f = t - j;
+          const a = Number(realEles[j]);
+          const b = Number(realEles[Math.min(j+1, realEles.length-1)]);
+          return a * (1-f) + b * f;
         });
+      } else {
+        const ref = [...HK100_DATA, ...PEAKS_DATA].filter(p => p.lat && p.height);
+        rawEles = coords.map(([lat, lng]) => {
+          let best = 80, bestD = 2500;
+          for (const pk of ref) {
+            const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
+            if (d < bestD) { bestD = d; best = Math.max(30, pk.height * Math.max(0.15, 1 - d/2800)); }
+          }
+          return best;
+        });
+      }
+
+      // uniform samples by arc length for chart (max 100)
+      const N = Math.min(100, Math.max(coords.length, 20));
+      const eles = [];
+      const sampleS = [];
+      for (let i = 0; i < N; i++) {
+        const target = (i / (N-1)) * totalM;
+        // find segment
+        let k = 0;
+        while (k < seg.length-2 && seg[k+1] < target) k++;
+        const span = (seg[k+1] - seg[k]) || 1;
+        const f = (target - seg[k]) / span;
+        const e0 = rawEles[Math.min(k, rawEles.length-1)];
+        const e1 = rawEles[Math.min(k+1, rawEles.length-1)];
+        eles.push(e0 * (1-f) + e1 * f);
+        sampleS.push(target);
       }
 
       const minE = Math.min(...eles);
@@ -2658,70 +2700,37 @@
         eles.forEach((el, i) => {
           const x = (i / Math.max(1, eles.length - 1)) * w;
           const y = h - 12 - ((el - minE) / (maxE - minE)) * (h - 24);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
         });
         ctx.strokeStyle = "#0284c7";
         ctx.lineWidth = 2.5;
         ctx.stroke();
-        ctx.lineTo(w, h);
-        ctx.lineTo(0, h);
-        ctx.closePath();
+        ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
         ctx.fillStyle = "rgba(2, 132, 199, 0.14)";
         ctx.fill();
-
         if (hoverIdx >= 0 && hoverIdx < eles.length) {
           const hx = (hoverIdx / Math.max(1, eles.length - 1)) * w;
           const hy = h - 12 - ((eles[hoverIdx] - minE) / (maxE - minE)) * (h - 24);
-          ctx.beginPath();
-          ctx.arc(hx, hy, 5.5, 0, Math.PI * 2);
-          ctx.fillStyle = "#dc2626";
-          ctx.fill();
+          ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI*2);
+          ctx.fillStyle = "#dc2626"; ctx.fill();
         }
       }
-
       renderChart();
 
-      function handleScrub(clientX) {
+      canvas.onmousemove = canvas.ontouchmove = function(e) {
         const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
         const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-        const idx = Math.round(ratio * (eles.length - 1));
+        const idx = Math.floor(ratio * (eles.length - 1));
         renderChart(idx);
-        const curKm = (cumKmArr[idx] !== undefined ? cumKmArr[idx] : ratio * displayTotalKm).toFixed(2);
-        document.getElementById("elev-hover-info").textContent = `${curKm} / ${displayTotalKm.toFixed(1)} km · 海拔約 ${eles[idx]} m`;
-
-        const pt = sampleCoords[idx];
-        if (pt) {
-          if (!hoverMarker) {
-            hoverMarker = L.circleMarker(pt, {
-              radius: 7, color: "#ffffff", weight: 2.5,
-              fillColor: "#dc2626", fillOpacity: 1
-            }).addTo(map);
-          } else {
-            hoverMarker.setLatLng(pt);
-          }
-        }
-      }
-
-      canvas.onmousemove = function(e) { handleScrub(e.clientX); };
-      canvas.ontouchstart = function(e) {
-        if (e.touches && e.touches[0]) {
-          e.preventDefault();
-          e.stopPropagation();
-          handleScrub(e.touches[0].clientX);
-        }
-      };
-      canvas.ontouchmove = function(e) {
-        if (e.touches && e.touches[0]) {
-          e.preventDefault();
-          e.stopPropagation();
-          handleScrub(e.touches[0].clientX);
-        }
+        const curKm = (ratio * distKm).toFixed(1);
+        const info = document.getElementById("elev-hover-info");
+        if (info) info.textContent = `${curKm} km · 海拔約 ${Math.round(eles[idx])} m`;
       };
       canvas.onmouseleave = function() {
         renderChart();
-        document.getElementById("elev-hover-info").textContent = "--";
-        if (hoverMarker) { map.removeLayer(hoverMarker); hoverMarker = null; }
+        const info = document.getElementById("elev-hover-info");
+        if (info) info.textContent = "--";
       };
     }
 

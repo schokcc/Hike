@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hk100-atlas-offline-v4';
+const CACHE_NAME = 'hk100-atlas-offline-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,7 +7,8 @@ const CORE_ASSETS = [
   './trails_4_v3.json',
   './challenge_routes_v4.json',
   './seasonal_spots.json',
-  './distance_posts_clean.json'
+  './distance_posts_clean.json',
+  './osm_routing_graph.json'
 ];
 
 self.addEventListener('install', event => {
