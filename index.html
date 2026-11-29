@@ -2312,12 +2312,12 @@
       document.getElementById("meta-box-3").style.display = "block";
       document.getElementById("meta-box-4").style.display = "block";
 
-      document.getElementById("meta-1-label").textContent = "總距離 / 爬升";
-      document.getElementById("meta-1-val").textContent = `${estDistKm.toFixed(1)}km · ↑${elevGain}m`;
-      document.getElementById("meta-2-label").textContent = "估算難度";
-      document.getElementById("meta-2-val").textContent = formatStars(autoDiff);
-      document.getElementById("meta-3-label").textContent = "累計下降";
-      document.getElementById("meta-3-val").textContent = `↓ ${elevLoss} m`;
+      document.getElementById("meta-1-label").textContent = "估算難度";
+      document.getElementById("meta-1-val").textContent = formatStars(autoDiff);
+      document.getElementById("meta-2-label").textContent = "總距離";
+      document.getElementById("meta-2-val").textContent = `${estDistKm.toFixed(1)} km`;
+      document.getElementById("meta-3-label").textContent = "爬升 / 下降";
+      document.getElementById("meta-3-val").textContent = `↑${elevGain}m · ↓${elevLoss}m`;
       document.getElementById("meta-4-label").textContent = "預計需時";
       document.getElementById("meta-4-val").textContent = formatDuration(estHours);
 
@@ -2332,17 +2332,35 @@
         currentPlannedCoords.some(([la, ln]) => getDistanceMeters(la, ln, pk.lat, pk.lng) <= 300)
       ).map(pk => `${pk.name}(${pk.height}m)`);
 
-      const startTransTxt = startFac ? `${startFac.transport}（鄰近：${startFac.trailName}）` : "沒有資料 / 待補（起點位於山徑中段或自訂點）";
-      const endTransTxt = endFac ? `${endFac.transport}（鄰近：${endFac.trailName}）` : "沒有資料 / 待補（終點位於山徑中段或自訂點）";
-      const supplyToiletTxt = (startFac?.supplyToilet && endFac?.supplyToilet && startFac.supplyToilet !== endFac.supplyToilet)
-        ? `起點附近（${startFac.supplyToilet}）；終點附近（${endFac.supplyToilet}）`
-        : (startFac?.supplyToilet || endFac?.supplyToilet || "山上山徑多無補給及洗手間，請於市區出發點預先補給及如廁。");
+      const startTransTxt = (startFac && startFac.transport) ? `${startFac.transport}（鄰近：${startFac.trailName}）` : "沒有資料";
+      const endTransTxt = (endFac && endFac.transport) ? `${endFac.transport}（鄰近：${endFac.trailName}）` : "沒有資料";
+      let supplyTxt = "沒有資料";
+      let toiletTxt = "沒有資料";
+      const parseST = (s) => {
+        if (!s || s === "沒有資料 / 待補") return { supply: null, toilet: null };
+        const t = String(s);
+        // try split patterns
+        const m = t.split(/[;；|]/);
+        if (m.length >= 2) return { supply: m[0].trim() || null, toilet: m.slice(1).join("；").trim() || null };
+        if (/廁|洗手间|洗手間|toilet/i.test(t) && /補給|水|商店|村/i.test(t)) {
+          return { supply: t, toilet: t };
+        }
+        if (/廁|洗手间|洗手間|toilet/i.test(t)) return { supply: null, toilet: t };
+        return { supply: t, toilet: null };
+      };
+      const a = parseST(startFac?.supplyToilet);
+      const b = parseST(endFac?.supplyToilet);
+      const supplies = [a.supply, b.supply].filter(Boolean);
+      const toilets = [a.toilet, b.toilet].filter(Boolean);
+      if (supplies.length) supplyTxt = [...new Set(supplies)].join("；");
+      if (toilets.length) toiletTxt = [...new Set(toilets)].join("；");
 
       document.getElementById("sheet-body").innerHTML = `
         <div class="info-row">🏔️ <strong>途經百登山峰：</strong>${nearbyPeaks.length ? nearbyPeaks.join("、") : "沿途無百登主峰"}</div>
         <div class="info-row">🚌 <strong>起點附近交通（${startPk.name}）：</strong>${startTransTxt}</div>
         <div class="info-row">🏁 <strong>終點附近交通（${endPk.name}）：</strong>${endTransTxt}</div>
-        <div class="info-row">💧 <strong>補給與廁所參考：</strong>${supplyToiletTxt}</div>
+        <div class="info-row">💧 <strong>補給：</strong>${supplyTxt}</div>
+        <div class="info-row">🚻 <strong>廁所：</strong>${toiletTxt}</div>
         ${hasDisconnected ? `<div class="warning-box">⚠️ 路線包含自訂非官方連接段（黃色虛線），出發前請確認地形與路徑狀況。</div>` : ""}
       `;
 
