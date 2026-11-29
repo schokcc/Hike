@@ -998,6 +998,7 @@
     let CHALLENGE_DATA = [];
     let POSTS_DATA = [];
     let SEASONAL_DATA = [];
+    let OSM_HIKE_PATHS = [];
     let latestGlobalTemp = 24;
 
     const STORAGE_KEY = "hk_hiking_atlas_v3";
@@ -1131,7 +1132,12 @@
 
       const allTrails = [
         ...TRAILS_4_DATA.map(t => ({ name: t.trailName || t.section, coords: t.coords || [] })),
-        ...CHALLENGE_DATA.map(c => ({ name: c.name, coords: c.coords || [] }))
+        ...CHALLENGE_DATA.map(c => ({ name: c.name, coords: c.coords || [] })),
+        // OSM 行山／行人徑子集，加強連走規劃真實度
+        ...(Array.isArray(OSM_HIKE_PATHS) ? OSM_HIKE_PATHS.map(p => ({
+          name: p.name || p.highway || "osm",
+          coords: p.coords || []
+        })) : [])
       ];
 
       allTrails.forEach(tr => {
@@ -1305,6 +1311,9 @@
       TRAILS_4_DATA = await fetchFirstAvailable(["./trails_4_v3.json", "./trails_4_v2.json", "./trails_4.json"]);
       CHALLENGE_DATA = await fetchFirstAvailable(["./challenge_routes_v4.json", "./challenge_routes_v3.json", "./challenge_routes_v2.json", "./challenge_routes.json"]);
       SEASONAL_DATA = await fetchFirstAvailable(["./seasonal_spots.json"]);
+      try {
+        OSM_HIKE_PATHS = await fetchFirstAvailable(["./osm_hike_paths.json"]) || [];
+      } catch (_) { OSM_HIKE_PATHS = []; }
       const rawPosts = await fetchFirstAvailable(["./distance_posts_clean.json", "./distance_posts.json"]);
 
       HK100_DATA.forEach(h => { h.region = cleanRegionLabel(h.region); });
@@ -2394,7 +2403,7 @@
       document.getElementById("edit-toilet-input").value = st.toilet !== "沒有資料 / 待補" ? st.toilet : "";
 
       if (rt.coords && rt.coords.length >= 2) {
-        drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350);
+        drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350, Array.isArray(rt.eles) ? rt.eles : null);
       } else {
         document.getElementById("elev-profile-box").style.display = "none";
       }
