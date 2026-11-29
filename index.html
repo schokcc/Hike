@@ -377,6 +377,7 @@
 
       <button class="btn desktop-only" id="planner-toggle-btn-desk" onclick="togglePlannerMode()">🧭 連走規劃</button>
       <button class="btn desktop-only" onclick="openRosterModal()">📋 名冊</button>
+      <button class="btn desktop-only" id="mode-toggle-btn" onclick="toggleAppMode()" title="切換香港／日本模式">🇯🇵 日本模式</button>
       <label class="btn btn-primary desktop-only">
         📂 匯入 GPX
         <input type="file" class="gpx-file-input" accept=".gpx" style="display:none" />
@@ -1054,6 +1055,8 @@
     let CHALLENGE_DATA = [];
     let POSTS_DATA = [];
     let SEASONAL_DATA = [];
+    let JAPAN_PEAKS = [];
+    let appMode = localStorage.getItem('hk_atlas_mode') || 'hk'; // 'hk' | 'jp'
     let OSM_HIKE_PATHS = [];
     let latestGlobalTemp = 24;
 
@@ -1487,6 +1490,7 @@
       TRAILS_4_DATA = await fetchFirstAvailable(["./trails_4_v3.json", "./trails_4_v2.json", "./trails_4.json"]);
       CHALLENGE_DATA = await fetchFirstAvailable(["./challenge_routes_v4.json", "./challenge_routes_v3.json", "./challenge_routes_v2.json", "./challenge_routes.json"]);
       SEASONAL_DATA = await fetchFirstAvailable(["./seasonal_spots.json"]);
+      JAPAN_PEAKS = await fetchFirstAvailable(["./japan_300_peaks.json"]) || [];
       const rawPosts = await fetchFirstAvailable(["./distance_posts_clean.json", "./distance_posts.json"]);
 
       HK100_DATA.forEach(h => { h.region = cleanRegionLabel(h.region); });
@@ -3706,7 +3710,96 @@
       });
     }
 
-    loadDatabases();
+    
+    function toggleAppMode() {
+      appMode = appMode === "hk" ? "jp" : "hk";
+      localStorage.setItem("hk_atlas_mode", appMode);
+      applyAppMode();
+    }
+
+    function applyAppMode() {
+      const btn = document.getElementById("mode-toggle-btn");
+      const isJp = appMode === "jp";
+      if (btn) {
+        btn.textContent = isJp ? "🇭🇰 香港模式" : "🇯🇵 日本模式";
+        btn.style.background = isJp ? "#dc2626" : "";
+        btn.style.color = isJp ? "#fff" : "";
+      }
+      const plannerBtn = document.getElementById("planner-toggle-btn-desk");
+      if (plannerBtn) plannerBtn.style.display = isJp ? "none" : "";
+      if (isJp) {
+        if (typeof plannerMode !== "undefined" && plannerMode) {
+          try { togglePlannerMode(); } catch (_) {}
+        }
+        Object.keys(layers || {}).forEach(k => {
+          if (k !== "japan" && layers[k] && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
+        });
+        if (!layers.japan) layers.japan = L.layerGroup().addTo(map);
+        layers.japan.clearLayers();
+        (JAPAN_PEAKS || []).forEach(pk => {
+          const done = isPeakDone(pk.id);
+          const m = L.circleMarker([pk.lat, pk.lng], {
+            radius: done ? 7 : 6, color: "#fff", weight: 1.5,
+            fillColor: done ? "#16a34a" : "#dc2626", fillOpacity: 0.9
+          });
+          m.bindTooltip(`${pk.no}. ${pk.name}（${pk.height}m）`, { direction: "top" });
+          m.on("click", () => openJapanPeakSheet(pk));
+          m.addTo(layers.japan);
+        });
+        if (JAPAN_PEAKS.length) {
+          map.fitBounds(L.latLngBounds(JAPAN_PEAKS.map(p => [p.lat, p.lng])).pad(0.08));
+        }
+      } else {
+        if (layers.japan && map.hasLayer(layers.japan)) map.removeLayer(layers.japan);
+        try { renderAllLayers(); } catch (_) {}
+        try { map.setView([22.35, 114.15], 11); } catch (_) {}
+      }
+      try { updateDashboard(); } catch (_) {}
+    }
+
+    function openJapanPeakSheet(pk) {
+      activeItem = { type: "japan", data: pk };
+      document.getElementById("custom-facility-editor").style.display = "none";
+      document.getElementById("sheet-gpx-btn").style.display = "none";
+      document.getElementById("sheet-title").textContent = pk.name;
+      document.getElementById("sheet-badge").textContent = `日本名山 · No.${pk.no}`;
+      document.getElementById("sheet-badge").className = "peak-badge hk100";
+      document.getElementById("sheet-subtitle").textContent = `${pk.region} · ${pk.height} m`;
+      ["meta-box-1","meta-box-2","meta-box-3","meta-box-4"].forEach(id => {
+        const el = document.getElementById(id); if (el) el.style.display = "block";
+      });
+      document.getElementById("meta-1-label").textContent = "標高";
+      document.getElementById("meta-1-val").textContent = `${pk.height} m`;
+      document.getElementById("meta-2-label").textContent = "地區";
+      document.getElementById("meta-2-val").textContent = pk.region;
+      document.getElementById("meta-3-label").textContent = "編號";
+      document.getElementById("meta-3-val").textContent = String(pk.no);
+      document.getElementById("meta-4-label").textContent = "狀態";
+      document.getElementById("meta-4-val").textContent = isPeakDone(pk.id) ? "已登頂" : "未登頂";
+      document.getElementById("sheet-terrains").innerHTML = `<span class="t-tag">🇯🇵 日本名山</span>`;
+      document.getElementById("sheet-body").innerHTML = `
+        <div class="info-row">📍 <strong>座標：</strong>${Number(pk.lat).toFixed(5)}, ${Number(pk.lng).toFixed(5)}</div>
+        <div class="info-row">🏔 <strong>說明：</strong>日本模式僅作登頂紀錄與地圖標記，不含交通／補給／連走。</div>
+      `;
+      document.getElementById("elev-profile-box").style.display = "none";
+      const sbox = document.getElementById("summit-forecast-box");
+      if (sbox) sbox.style.display = "none";
+      const btn = document.getElementById("sheet-check-btn");
+      const done = isPeakDone(pk.id);
+      btn.className = done ? "btn-check done" : "btn-check";
+      btn.textContent = done ? "🏅 已登頂（點擊取消）" : "✓ 標記已登頂";
+      btn.onclick = () => {
+        if (isPeakDone(pk.id)) delete appState.climbDates[pk.id];
+        else appState.climbDates[pk.id] = [new Date().toISOString().slice(0,10)];
+        saveState();
+        openJapanPeakSheet(pk);
+        applyAppMode();
+      };
+      openSheetHalf();
+    }
+
+
+    loadDatabases().then(() => { try { applyAppMode(); } catch(_){} });
     fetchGlobalWeather();
   </script>
 </body>
