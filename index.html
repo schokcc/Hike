@@ -465,8 +465,7 @@
       <label class="toggle-row"><span>🟡 日本三百名山</span><input type="checkbox" id="jp-toggle-sanbyaku" checked onchange="toggleJapanLayer('sanbyaku', this.checked)" /></label>
       <label class="toggle-row"><span>🟣 日本の城</span><input type="checkbox" id="jp-toggle-shiro" checked onchange="toggleJapanLayer('shiro', this.checked)" /></label>
       <label class="toggle-row"><span>🔵 温泉</span><input type="checkbox" id="jp-toggle-onsen" checked onchange="toggleJapanLayer('onsen', this.checked)" /></label>
-      <label class="toggle-row"><span>🟢 峠</span><input type="checkbox" id="jp-toggle-toge" checked onchange="toggleJapanLayer('toge', this.checked)" /></label>
-      <label class="toggle-row"><span>💧 滝</span><input type="checkbox" id="jp-toggle-taki" checked onchange="toggleJapanLayer('taki', this.checked)" /></label>
+<label class="toggle-row"><span>💧 滝</span><input type="checkbox" id="jp-toggle-taki" checked onchange="toggleJapanLayer('taki', this.checked)" /></label>
       <label class="toggle-row"><span>🌸 遊歩・景勝</span><input type="checkbox" id="jp-toggle-yuho" checked onchange="toggleJapanLayer('yuho', this.checked)" /></label>
       <label class="toggle-row"><span>📜 歴史の道</span><input type="checkbox" id="jp-toggle-rekishi" checked onchange="toggleJapanLayer('rekishi', this.checked)" /></label>
     </div>
@@ -1080,8 +1079,11 @@
     let JAPAN_LAYERS = {};
     let japanLayerVisibility = JSON.parse(localStorage.getItem('jp_layer_vis') || 'null') || {
       hyaku: true, nihyaku: true, sanbyaku: true,
-      shiro: true, onsen: true, toge: true, taki: true, yuho: true, rekishi: true
+      shiro: true, onsen: true, taki: true, yuho: true, rekishi: true
     };
+    // 已移除峠
+    if (japanLayerVisibility) delete japanLayerVisibility.toge;
+
     let appMode = localStorage.getItem('hk_atlas_mode') || 'hk'; // 'hk' | 'jp'
     let OSM_HIKE_PATHS = [];
     let latestGlobalTemp = 24;
@@ -1906,6 +1908,17 @@
     }
 
     function setAllLayers(state) {
+      if (appMode === "jp") {
+        const lids = ["hyaku","nihyaku","sanbyaku","shiro","onsen","taki","yuho","rekishi"];
+        lids.forEach(lid => {
+          japanLayerVisibility[lid] = !!state;
+          const el = document.getElementById("jp-toggle-" + lid);
+          if (el) el.checked = !!state;
+        });
+        localStorage.setItem("jp_layer_vis", JSON.stringify(japanLayerVisibility));
+        renderJapanLayers();
+        return;
+      }
       LAYER_TOGGLE_MAP.forEach(([id]) => {
         const el = document.getElementById(id);
         if (el) el.checked = state;
@@ -3330,7 +3343,7 @@
       const host = document.getElementById("roster-body-jp");
       if (!host) return;
       const data = JAPAN_LAYERS || {};
-      const order = ["hyaku","nihyaku","sanbyaku","shiro","onsen","toge","taki","yuho","rekishi"];
+      const order = ["hyaku","nihyaku","sanbyaku","shiro","onsen","taki","yuho","rekishi"];
       let html = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">`;
       order.forEach(lid => {
         if (!data[lid]) return;
@@ -3854,117 +3867,87 @@
     }
 
     function applyAppMode() {
-      const btn = document.getElementById("mode-toggle-btn");
       const isJp = appMode === "jp";
+      const btn = document.getElementById("mode-toggle-btn");
       if (btn) {
         btn.textContent = isJp ? "🇭🇰 香港模式" : "🇯🇵 日本模式";
         btn.style.background = isJp ? "#dc2626" : "";
         btn.style.color = isJp ? "#fff" : "";
       }
+      // 規劃按鈕
       const plannerBtn = document.getElementById("planner-toggle-btn-desk");
       if (plannerBtn) plannerBtn.style.display = isJp ? "none" : "";
-      // 日本模式：隱藏香港天氣
-      const weatherEls = [
-        document.getElementById("summit-forecast-box"),
-        document.getElementById("mobile-weather-pill"),
-        document.getElementById("weather-strip"),
-        document.querySelector(".weather-pill"),
-        document.querySelector(".weather-strip")
-      ];
-      weatherEls.forEach(el => {
+
+      // 天氣
+      ["mobile-weather-pill","global-weather-strip","weather-strip"].forEach(id => {
+        const el = document.getElementById(id);
         if (!el) return;
-        if (isJp) { el.dataset.prevDisplay = el.style.display; el.style.display = "none"; }
-        else { el.style.display = el.dataset.prevDisplay || ""; }
-      });
-      // zoom limits
-      if (isJp) {
-        map.setMinZoom(4);
-        map.setMaxZoom(18);
-      } else {
-        map.setMinZoom(10);
-        map.setMaxZoom(18);
-      }
-      updateBasemapOptionsForMode();
-      // layer panel: show/hide HK-only sections
-      document.querySelectorAll("[data-mode-hk]").forEach(el => { el.style.display = isJp ? "none" : ""; });
-      document.querySelectorAll("[data-mode-jp]").forEach(el => { el.style.display = isJp ? "" : "none"; });
-      // 日本模式：隱藏香港專用圖層區塊與底部篩選列
-      const hkOnlySelectors = [
-        "#mobile-filter-bar", ".mobile-filter-bar", "#filter-bar", ".filter-bar",
-        "#desktop-filter-row", "#desktop-filter-bar", ".desktop-filter-bar", ".chip-row", "#status-filter-row", "#smart-advice-box"
-      ];
-      hkOnlySelectors.forEach(sel => {
-        document.querySelectorAll(sel).forEach(el => {
-          if (isJp) {
-            if (!el.dataset.jpHide) el.dataset.jpHide = el.style.display || "";
-            el.style.display = "none";
-          } else if (el.dataset.jpHide !== undefined) {
-            el.style.display = el.dataset.jpHide;
-          }
-        });
-      });
-      // 圖層面板內：非日本區塊的 section titles 與香港勾選
-      const lp = document.getElementById("layer-panel");
-      if (lp) {
-        lp.querySelectorAll(".layer-section-title, .toggle-row, label.layer-item, label.toggle-row, select.filter-select").forEach(el => {
-          if (el.closest("#jp-layer-panel") || el.closest("[data-mode-jp]") || el.id === "basemap-select" || el.closest(".layer-header-actions")) return;
-          // hide HK layer toggles when JP
-          const txt = el.textContent || "";
-          const isHkBit = /香港|標高柱|遠足|麥理浩|衛奕信|鳳凰|港島徑|古道|郊遊|季節|日出|日落|登頂狀態|難度|路線距離|時長/.test(txt)
-            || (el.id && /toggle-(hk|maclehose|wilson|lantau|hktrail|ancient|country|posts|seasonal|challenge)/.test(el.id))
-            || (el.htmlFor && /toggle-/.test(el.htmlFor));
-          if (el.tagName === "SELECT" && el.id === "basemap-select") return;
-          if (el.classList.contains("layer-section-title") && /底圖/.test(txt)) return;
-          if (isHkBit || (el.classList.contains("layer-section-title") && !/底圖|日本/.test(txt))) {
-            if (isJp) {
-              if (!el.dataset.jpHide) el.dataset.jpHide = el.style.display || "";
-              el.style.display = "none";
-              // also hide following sibling toggles until next section - handled by text match on each
-            } else if (el.dataset.jpHide !== undefined) {
-              el.style.display = el.dataset.jpHide;
-            }
-          }
-        });
-        // hide individual HK checkboxes by id
-        ["toggle-hk100","toggle-peaks","toggle-seasonal","toggle-maclehose","toggle-wilson","toggle-lantau","toggle-hktrail","toggle-ancient","toggle-country","toggle-posts","toggle-challenge","toggle-contour-overlay","season-filter"].forEach(id => {
-          const el = document.getElementById(id);
-          if (!el) return;
-          const row = el.closest("label, .toggle-row, .layer-item") || el;
-          if (isJp) {
-            if (!row.dataset.jpHide) row.dataset.jpHide = row.style.display || "";
-            row.style.display = "none";
-          } else if (row.dataset.jpHide !== undefined) {
-            row.style.display = row.dataset.jpHide;
-          }
-        });
-      }
-
-
-      if (isJp) {
-        if (typeof plannerMode !== "undefined" && plannerMode) {
-          try { togglePlannerMode(); } catch (_) {}
-        }
-        Object.keys(layers || {}).forEach(k => {
-          if (!k.startsWith("jp_") && k !== "japan" && layers[k] && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
-        });
-        renderJapanLayers();
-        if (JAPAN_PEAKS && JAPAN_PEAKS.length) {
-          try {
-            map.fitBounds(L.latLngBounds(JAPAN_PEAKS.map(p => [p.lat, p.lng])).pad(0.06));
-          } catch (_) { map.setView([36.5, 138.0], 5); }
+        if (isJp) {
+          el.dataset.prevDisp = el.style.display;
+          el.style.display = "none";
         } else {
-          map.setView([36.5, 138.0], 5);
+          el.style.display = el.dataset.prevDisp || "";
         }
-      } else {
-        // remove JP layers
+      });
+
+      // 縮放
+      try {
+        if (isJp) { map.setMinZoom(4); map.setMaxZoom(18); }
+        else { map.setMinZoom(10); map.setMaxZoom(18); }
+      } catch(_){}
+
+      // 底圖選項
+      try { updateBasemapOptionsForMode(); } catch(e) { console.error(e); }
+
+      // 顯示／隱藏模式專用 UI
+      document.querySelectorAll("[data-mode-hk]").forEach(el => {
+        el.style.display = isJp ? "none" : "";
+      });
+      document.querySelectorAll("[data-mode-jp]").forEach(el => {
+        el.style.display = isJp ? "" : "none";
+      });
+      // 底部篩選列
+      document.querySelectorAll(".desktop-filter-bar, #desktop-filter-bar").forEach(el => {
+        el.style.display = isJp ? "none" : "";
+      });
+
+      if (isJp) {
+        // 關閉規劃
+        try { if (typeof plannerMode !== "undefined" && plannerMode) togglePlannerMode(); } catch(_){}
+        // 移除所有香港圖層
         Object.keys(layers || {}).forEach(k => {
-          if ((k.startsWith("jp_") || k === "japan") && layers[k] && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
+          if (k.startsWith("jp_")) return;
+          try {
+            if (layers[k] && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
+          } catch(_){}
         });
-        try { renderAllLayers(); } catch (_) {}
-        try { map.setView([22.35, 114.15], 11); } catch (_) {}
+        try { selectedRouteLayer && selectedRouteLayer.clearLayers(); } catch(_){}
+        renderJapanLayers();
+        try {
+          if (JAPAN_PEAKS && JAPAN_PEAKS.length) {
+            map.fitBounds(L.latLngBounds(JAPAN_PEAKS.map(p => [p.lat, p.lng])).pad(0.08));
+          } else {
+            map.setView([36.5, 138.0], 5);
+          }
+        } catch(_) { try { map.setView([36.5, 138.0], 5); } catch(__){} }
+      } else {
+        // 回到香港：清日本圖層
+        clearJapanLayersFromMap();
+        // 還原香港圖層勾選狀態並重繪
+        try {
+          renderAllLayers();
+          syncLayers();
+        } catch(e) { console.error("HK restore", e); }
+        try {
+          map.setView([22.35, 114.15], 11);
+        } catch(_){}
+        // 還原 advice box visibility
+        const sab = document.getElementById("smart-advice-box");
+        if (sab) sab.style.display = "";
       }
-      try { updateDashboard(); } catch (_) {}
+      try { updateDashboard(); } catch(_){}
     }
+
 
     const JP_LAYER_STYLE = {
       hyaku:   { color: "#dc2626", radius: 7 },
@@ -3972,39 +3955,62 @@
       sanbyaku:{ color: "#ca8a04", radius: 5 },
       shiro:   { color: "#7c3aed", radius: 5 },
       onsen:   { color: "#0891b2", radius: 5 },
-      toge:    { color: "#65a30d", radius: 5 },
       taki:    { color: "#2563eb", radius: 5 },
       yuho:    { color: "#db2777", radius: 5 },
       rekishi: { color: "#78716c", radius: 4 }
     };
+    const JP_LAYER_ORDER = ["hyaku","nihyaku","sanbyaku","shiro","onsen","taki","yuho","rekishi"];
+
+    function clearJapanLayersFromMap() {
+      JP_LAYER_ORDER.forEach(lid => {
+        const key = "jp_" + lid;
+        if (layers[key] && map.hasLayer(layers[key])) map.removeLayer(layers[key]);
+        if (layers[key]) layers[key].clearLayers();
+      });
+      // legacy
+      if (layers.japan && map.hasLayer(layers.japan)) map.removeLayer(layers.japan);
+      if (layers.toge && map.hasLayer(layers.toge)) map.removeLayer(layers.toge);
+      if (layers.jp_toge && map.hasLayer(layers.jp_toge)) map.removeLayer(layers.jp_toge);
+    }
 
     function renderJapanLayers() {
-      Object.keys(JP_LAYER_STYLE).forEach(lid => {
-        const key = "jp_" + lid;
-        if (!layers[key]) layers[key] = L.layerGroup();
-        layers[key].clearLayers();
-        if (map.hasLayer(layers[key])) map.removeLayer(layers[key]);
-      });
+      clearJapanLayersFromMap();
+      if (appMode !== "jp") return;
       const data = JAPAN_LAYERS || {};
-      Object.keys(JP_LAYER_STYLE).forEach(lid => {
+      // sync checkboxes
+      JP_LAYER_ORDER.forEach(lid => {
+        const el = document.getElementById("jp-toggle-" + lid);
+        if (el) el.checked = !!japanLayerVisibility[lid];
+      });
+      JP_LAYER_ORDER.forEach(lid => {
         if (!japanLayerVisibility[lid]) return;
         const pack = data[lid];
-        if (!pack || !pack.items) return;
+        if (!pack || !pack.items || !pack.items.length) return;
         const key = "jp_" + lid;
         if (!layers[key]) layers[key] = L.layerGroup();
         layers[key].clearLayers();
-        const st = JP_LAYER_STYLE[lid];
+        const st = JP_LAYER_STYLE[lid] || { color: "#64748b", radius: 5 };
         pack.items.forEach(pk => {
-          const done = isPeakDone(pk.id);
+          if (!pk || pk.lat == null || pk.lng == null) return;
+          const done = typeof isPeakDone === "function" && isPeakDone(pk.id);
           const m = L.circleMarker([pk.lat, pk.lng], {
-            radius: done ? st.radius + 1 : st.radius,
-            color: "#fff", weight: 1.2,
+            radius: done ? st.radius + 1.5 : st.radius,
+            color: "#ffffff",
+            weight: 1.5,
             fillColor: done ? "#16a34a" : st.color,
-            fillOpacity: 0.9
+            fillOpacity: 0.92,
+            opacity: 1,
+            interactive: true,
+            bubblingMouseEvents: false
           });
-          const tip = pk.height ? `${pk.no}. ${pk.name}（${pk.height}m）` : `${pk.no}. ${pk.name}`;
-          m.bindTooltip(tip, { direction: "top", opacity: 0.9 });
-          m.on("click", () => openJapanPoiSheet(pk));
+          const tip = pk.height
+            ? `${pk.no}. ${pk.name}（${pk.height}m）`
+            : `${pk.no}. ${pk.name}`;
+          m.bindTooltip(tip, { direction: "top", opacity: 0.95, sticky: true });
+          m.on("click", function(e) {
+            if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+            try { openJapanPoiSheet(pk); } catch (err) { console.error("JP click", err); }
+          });
           m.addTo(layers[key]);
         });
         layers[key].addTo(map);
@@ -4012,17 +4018,47 @@
     }
 
     function toggleJapanLayer(lid, checked) {
+      if (lid === "toge") return; // 已移除
       japanLayerVisibility[lid] = !!checked;
       localStorage.setItem("jp_layer_vis", JSON.stringify(japanLayerVisibility));
-      if (appMode === "jp") renderJapanLayers();
+      // 增量開關，避免整表重繪過慢
+      const key = "jp_" + lid;
+      if (!checked) {
+        if (layers[key] && map.hasLayer(layers[key])) map.removeLayer(layers[key]);
+        if (layers[key]) layers[key].clearLayers();
+        return;
+      }
+      // 開：只重建該層
+      const data = JAPAN_LAYERS || {};
+      const pack = data[lid];
+      if (!pack || !pack.items) return;
+      if (!layers[key]) layers[key] = L.layerGroup();
+      layers[key].clearLayers();
+      const st = JP_LAYER_STYLE[lid] || { color: "#64748b", radius: 5 };
+      pack.items.forEach(pk => {
+        if (!pk || pk.lat == null || pk.lng == null) return;
+        const done = typeof isPeakDone === "function" && isPeakDone(pk.id);
+        const m = L.circleMarker([pk.lat, pk.lng], {
+          radius: done ? st.radius + 1.5 : st.radius,
+          color: "#ffffff", weight: 1.5,
+          fillColor: done ? "#16a34a" : st.color,
+          fillOpacity: 0.92, interactive: true, bubblingMouseEvents: false
+        });
+        m.bindTooltip(pk.height ? `${pk.no}. ${pk.name}（${pk.height}m）` : `${pk.no}. ${pk.name}`, { direction: "top", opacity: 0.95 });
+        m.on("click", function(e) {
+          if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+          openJapanPoiSheet(pk);
+        });
+        m.addTo(layers[key]);
+      });
+      layers[key].addTo(map);
     }
 
-    
-    function openJapanPoiSheet(pk) {
+function openJapanPoiSheet(pk) {
       if (!pk) return;
       activeItem = { type: "japan", data: pk };
       try { if (selectedRouteLayer) selectedRouteLayer.clearLayers(); } catch(_){}
-      const hideIds = ["custom-facility-editor", "sheet-gpx-btn", "elev-profile-box", "summit-forecast-box", "route-advice-box", "advice-box", "sheet-advice", "latest-start-box"];
+      const hideIds = ["custom-facility-editor", "sheet-gpx-btn", "elev-profile-box", "summit-forecast-box", "route-advice-box", "advice-box", "sheet-advice", "latest-start-box", "smart-advice-box"];
       // hide any element mentioning 最遲起步 / 帶備飲水
       document.querySelectorAll("#info-sheet .info-row, #info-sheet .meta-card, #info-sheet .advice-card, #info-sheet [id*='advice']").forEach(el => {
         const t = el.textContent || "";
