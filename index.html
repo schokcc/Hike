@@ -1507,6 +1507,14 @@ function switchBasemap(val) {
     }
 
     function setAllLayers(on) {
+      if (appMode === "jp") {
+        JP_ALLOWED_CATS.forEach(lid => {
+          const cb = document.getElementById("jp-toggle-" + lid);
+          if (cb) cb.checked = !!on;
+          if (typeof toggleJapanLayer === "function") toggleJapanLayer(lid, !!on);
+        });
+        return;
+      }
       const ids = [
         "toggle-hk100", "toggle-peaks", "toggle-seasonal",
         "toggle-maclehose", "toggle-wilson", "toggle-lantau", "toggle-hktrail",
