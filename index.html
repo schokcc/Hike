@@ -2454,9 +2454,7 @@
       document.getElementById("meta-3-val").textContent = `↑${elevGain}m · ↓${elevLoss}m`;
       document.getElementById("meta-4-label").textContent = "預計需時";
       document.getElementById("meta-4-val").textContent = formatDuration(estHours);
-
-      updateSmartAdvice(startPk.lat, startPk.lng, estHours, autoDiff);
-      document.getElementById("personal-log-box").style.display = "none";
+document.getElementById("personal-log-box").style.display = "none";
       document.getElementById("sheet-terrains").innerHTML = (usedTrailNames.length ? usedTrailNames : ["自訂山徑連走"]).map(t => `<span class="t-tag">🥾 ${t}</span>`).join("");
 
       const startFac = findNearestTrailEndpointFacility(startPk.lat, startPk.lng);
@@ -2734,9 +2732,7 @@
       document.getElementById("meta-3-val").textContent = formatStars(sp.scenery);
       document.getElementById("meta-4-label").textContent = "今日日落";
       document.getElementById("meta-4-val").textContent = getSunsetTime(sp.lat, sp.lng);
-
-      updateSmartAdvice(sp.lat, sp.lng, 2.5, sp.diff);
-      document.getElementById("sheet-terrains").innerHTML = "";
+document.getElementById("sheet-terrains").innerHTML = "";
       document.getElementById("elev-profile-box").style.display = "none";
       document.getElementById("personal-log-box").style.display = "none";
 
@@ -2808,9 +2804,7 @@
       document.getElementById("meta-4-val").textContent = formatDuration(estH);
 
       const startCoord = (rt.coords && rt.coords[0]) ? rt.coords[0] : [22.345, 114.145];
-      updateSmartAdvice(startCoord[0], startCoord[1], estH, rt.diff || 3.0);
-
-      document.getElementById("personal-log-box").style.display = "none";
+document.getElementById("personal-log-box").style.display = "none";
       document.getElementById("sheet-terrains").innerHTML = (rt.terrain || []).map(t => `<span class="t-tag">⛰️ ${t}</span>`).join("");
 
       const guideText = rt.guide || rt.desc || "沒有資料 / 待補";
