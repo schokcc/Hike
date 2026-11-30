@@ -832,7 +832,7 @@
         </div>
       </div>
 
-      <div class="elev-box" id="elev-profile-box" style="display:none;">
+      <div class="elev-box" id="elev-profile-box" style="display:none !important;">
         <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#475569; margin-bottom:4px; gap:4px; flex-wrap:wrap;">
           <span>⛰️ 海拔剖面 <span class="elev-source-tag" id="elev-source-badge">實測高程</span></span>
           <span id="elev-hover-info" style="font-weight:700; color:#0f172a;">滑動檢視高度與坡度</span>
@@ -2418,7 +2418,7 @@ function toggleContourOverlay(checked) {
         box.style.display = "none";
         return;
       }
-      box.style.display = "block";
+      box.style.display = "none";
       listEl.innerHTML = plans.map(pl => `
         <div class="saved-plan-row">
           <div style="min-width:0; flex:1; cursor:pointer;" onclick="loadSavedPlan(${pl.id})">
@@ -2959,7 +2959,7 @@ document.getElementById("personal-log-box").style.display = "none";
       } else {
         const box = document.getElementById("elev-profile-box");
         if (box) {
-          box.style.display = "block";
+          box.style.display = "none";
           const badge = document.getElementById("elev-source-badge");
           if (badge) badge.textContent = "待補";
           const canvas = document.getElementById("elev-canvas");
@@ -3209,7 +3209,7 @@ function drawElevationProfile(coords, totalDistKm, maxElev, realEles = null) {
         return;
       }
       const ctx = canvas.getContext("2d");
-      box.style.display = "block";
+      box.style.display = "none";
       const token = ++elevDrawToken;
 
       const seg = [0];
@@ -3382,7 +3382,7 @@ function drawElevationProfile(coords, totalDistKm, maxElev, realEles = null) {
 
     function renderPersonalLogBox(peakId) {
       const box = document.getElementById("personal-log-box");
-      box.style.display = "block";
+      box.style.display = "none";
       document.getElementById("manual-date-input").value = new Date().toISOString().slice(0, 10);
       document.getElementById("peak-memo-input").value = appState.peakMemos[peakId] || "";
 
