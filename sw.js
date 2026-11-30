@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hk-trail-atlas-offline-v47';
+const CACHE_NAME = 'hk-trail-atlas-offline-v48';
 const CORE_ASSETS = [
   './',
   './index.html',
