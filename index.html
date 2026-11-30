@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#f1f5f9" />
-  <!-- CACHE_BUST:v16 -->
+  <!-- CACHE_BUST:v17 -->
   <title>山遊誌 Trail Journal · 香港・日本名山紀錄</title>
 
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -39,7 +39,8 @@
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; -webkit-tap-highlight-color: transparent; }
-    body, html { width: 100%; height: 100%; overflow: hidden; background: #e6ecf0; color: var(--text-main); }
+    html { width: 100%; height: 100%; overflow: hidden; background: #e6ecf0; color: var(--text-main); }
+    body { width: 100%; height: 100%; overflow: hidden; background: #e6ecf0; color: var(--text-main); }
 
     /* ========== iOS PWA：全面關閉 backdrop-filter，避免狀態列區域被取樣發朦 ========== */
     @media all and (display-mode: standalone),
@@ -57,29 +58,34 @@
     }
 
 
-    #map {
-      position: absolute;
-      left: 0; right: 0; bottom: 0;
-      top: 0;
-      width: 100%;
+    /* 版面骨架：#status-bar-fill 在文件流中佔位，地圖無法畫進狀態列 */
+    body {
+      display: flex;
+      flex-direction: column;
       height: 100%;
-      z-index: 1;
+      width: 100%;
+      overflow: hidden;
       background: #e6ecf0;
     }
     #status-bar-fill {
-      display: none;
-      position: fixed;
-      top: 0; left: 0; right: 0;
+      display: none;           /* Safari 分頁不顯示 */
+      flex-shrink: 0;
+      width: 100%;
       height: 0;
       background: #f1f5f9;
-      z-index: 99999;
       pointer-events: none;
+      z-index: 2;
+    }
+    #map {
+      position: relative;      /* 改 relative，參與 flex 排版 */
+      flex: 1 1 auto;
+      width: 100%;
+      min-height: 0;           /* 允許 flex 子項縮小 */
+      z-index: 1;
+      background: #e6ecf0;
     }
 
-    /*
-     * iOS「加到主畫面」專用：不依賴 JS。
-     * 地圖整塊下移，狀態列用實色蓋住，避免地圖透出造成發朦。
-     */
+    /* PWA standalone / fullscreen：狀態列佔位 + 實色 */
     @media all and (display-mode: standalone),
            all and (display-mode: fullscreen) {
       html, body {
@@ -87,51 +93,38 @@
       }
       #status-bar-fill {
         display: block !important;
-        height: env(safe-area-inset-top, 0px);
-        min-height: env(safe-area-inset-top, 0px);
+        height: env(safe-area-inset-top, 0px) !important;
+        min-height: env(safe-area-inset-top, 0px) !important;
         background: #f1f5f9 !important;
-        z-index: 99999 !important;
-      }
-      #map {
-        top: env(safe-area-inset-top, 0px) !important;
-        bottom: 0 !important;
-        height: auto !important;
-        background: #e6ecf0;
       }
       .brand-card,
       .layer-panel,
-      .desktop-filter-bar {
+      .desktop-filter-bar,
+      .btn {
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
         background: #ffffff !important;
       }
-      /* top-bar 用量到的 safe-top，避免貼著狀態列 */
       .top-bar {
         top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
       }
     }
-    /* iOS 舊版 navigator.standalone 後備（由 JS 加 class） */
     html.pwa-standalone, html.pwa-standalone body {
       background: #f1f5f9 !important;
     }
     html.pwa-standalone #status-bar-fill {
       display: block !important;
-      height: env(safe-area-inset-top, 0px);
-      min-height: env(safe-area-inset-top, 0px);
+      height: env(safe-area-inset-top, 0px) !important;
+      min-height: env(safe-area-inset-top, 0px) !important;
       background: #f1f5f9 !important;
-      z-index: 99999 !important;
-    }
-    html.pwa-standalone #map {
-      top: env(safe-area-inset-top, 0px) !important;
-      bottom: 0 !important;
-      height: auto !important;
     }
     html.pwa-standalone .top-bar {
       top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
     }
     html.pwa-standalone .brand-card,
     html.pwa-standalone .layer-panel,
-    html.pwa-standalone .desktop-filter-bar {
+    html.pwa-standalone .desktop-filter-bar,
+    html.pwa-standalone .btn {
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
       background: #ffffff !important;
@@ -1223,37 +1216,39 @@
           const probe = document.createElement("div");
           probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none;";
           document.body.appendChild(probe);
-          const h = probe.getBoundingClientRect().height || 0;
+          let h = probe.getBoundingClientRect().height || 0;
           probe.remove();
+          // env 為 0 時：僅在瀏海／Dynamic Island 機用一次後備（flex 佔位，不會雙倍）
+          if (h < 1 && window.screen) {
+            const shortSide = Math.min(window.screen.width, window.screen.height);
+            const longSide = Math.max(window.screen.width, window.screen.height);
+            const ratio = longSide / Math.max(shortSide, 1);
+            if (ratio > 1.9 && shortSide >= 375) {
+              h = (shortSide >= 390) ? 54 : 44; // Dynamic Island / 舊劉海 約略值
+            }
+          }
           return Math.round(h);
         }
 
         function applyInset() {
           const h = measureSafeTop();
-          // 只下移一次 = 真實 safe-area；不要額外加 47/59 後備（會變大空白）
-          const mapEl = document.getElementById("map");
           const fill = document.getElementById("status-bar-fill");
-
-          if (h > 0) {
-            document.documentElement.style.setProperty("--safe-top", h + "px");
-            if (mapEl) {
-              mapEl.style.setProperty("top", h + "px", "important");
-              mapEl.style.setProperty("bottom", "0px", "important");
-              mapEl.style.setProperty("height", "auto", "important");
-            }
-            if (fill) {
-              fill.style.display = "block";
-              fill.style.position = "fixed";
-              fill.style.top = "0";
-              fill.style.left = "0";
-              fill.style.right = "0";
-              fill.style.height = h + "px";
-              fill.style.background = "#f1f5f9";
-              fill.style.zIndex = "99999";
-              fill.style.pointerEvents = "none";
-            }
+          if (fill) {
+            fill.style.display = "block";
+            fill.style.flexShrink = "0";
+            fill.style.position = "relative";
+            fill.style.top = "0";
+            fill.style.left = "0";
+            fill.style.width = "100%";
+            fill.style.height = h + "px";
+            fill.style.minHeight = h + "px";
+            fill.style.margin = "0";
+            fill.style.padding = "0";
+            fill.style.background = "#f1f5f9";
+            fill.style.zIndex = "2";
+            fill.style.pointerEvents = "none";
           }
-          // h===0：交給 CSS env()；不要 removeProperty 把地圖拉回頂部
+          document.documentElement.style.setProperty("--safe-top", h + "px");
           try {
             if (typeof map !== "undefined" && map && map.invalidateSize) {
               map.invalidateSize({ pan: false });
