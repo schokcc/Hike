@@ -2952,7 +2952,7 @@ document.getElementById("personal-log-box").style.display = "none";
       document.getElementById("edit-supply-input").value = st.supply !== "沒有資料 / 待補" ? st.supply : "";
       document.getElementById("edit-toilet-input").value = st.toilet !== "沒有資料 / 待補" ? st.toilet : "";
 
-      const isOfficialTrail = rt.category === "trail" || rt.type === "trail" || (rt.id && /^(cty_|mc_|ws_|lt_|hk_|anc_)/.test(rt.id));
+      const isOfficialTrail = rt.category === "trail" || rt.type === "trail" || (rt.id && /^(cty_|mc_|ws_|lt_|hk_|anc_|nat_|fit_|fmy_|jog_|oth_|tre_)/.test(rt.id));
       const hasRealEles = isOfficialTrail && Array.isArray(rt.eles) && rt.eles.length >= 2 && rt.eles.some(e => e != null && isFinite(Number(e)));
       if (hasRealEles && rt.coords && rt.coords.length >= 2) {
         drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350, rt.eles);
