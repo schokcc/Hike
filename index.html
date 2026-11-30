@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#f1f5f9" />
-  <!-- CACHE_BUST:v15 -->
+  <!-- CACHE_BUST:v16 -->
   <title>山遊誌 Trail Journal · 香港・日本名山紀錄</title>
 
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -88,13 +88,14 @@
       #status-bar-fill {
         display: block !important;
         height: env(safe-area-inset-top, 0px);
+        min-height: env(safe-area-inset-top, 0px);
         background: #f1f5f9 !important;
         z-index: 99999 !important;
       }
       #map {
-        top: 0 !important;
+        top: env(safe-area-inset-top, 0px) !important;
         bottom: 0 !important;
-        height: 100% !important;
+        height: auto !important;
         background: #e6ecf0;
       }
       .brand-card,
@@ -116,13 +117,14 @@
     html.pwa-standalone #status-bar-fill {
       display: block !important;
       height: env(safe-area-inset-top, 0px);
+      min-height: env(safe-area-inset-top, 0px);
       background: #f1f5f9 !important;
       z-index: 99999 !important;
     }
     html.pwa-standalone #map {
-      top: 0 !important;
+      top: env(safe-area-inset-top, 0px) !important;
       bottom: 0 !important;
-      height: 100% !important;
+      height: auto !important;
     }
     html.pwa-standalone .top-bar {
       top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
@@ -1217,23 +1219,29 @@
         const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
         if (sb) sb.setAttribute("content", "default");
 
-        /**
-         * 只墊狀態列底色，不再把整張地圖往下推一大截。
-         * 原因：status-bar-style=default 時系統已處理大部分 inset，
-         * 若再用 47/59px 強制下移會出現「上方一大塊空白」。
-         * 發朦主因 backdrop-filter 已全面關閉。
-         */
-        function applyStatusFill() {
+        function measureSafeTop() {
           const probe = document.createElement("div");
           probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none;";
           document.body.appendChild(probe);
-          let h = probe.getBoundingClientRect().height || 0;
+          const h = probe.getBoundingClientRect().height || 0;
           probe.remove();
+          return Math.round(h);
+        }
 
+        function applyInset() {
+          const h = measureSafeTop();
+          // 只下移一次 = 真實 safe-area；不要額外加 47/59 後備（會變大空白）
+          const mapEl = document.getElementById("map");
           const fill = document.getElementById("status-bar-fill");
-          if (fill) {
-            // 僅當 env 有值才顯示；不要用 59px 後備把版面撐開
-            if (h > 0) {
+
+          if (h > 0) {
+            document.documentElement.style.setProperty("--safe-top", h + "px");
+            if (mapEl) {
+              mapEl.style.setProperty("top", h + "px", "important");
+              mapEl.style.setProperty("bottom", "0px", "important");
+              mapEl.style.setProperty("height", "auto", "important");
+            }
+            if (fill) {
               fill.style.display = "block";
               fill.style.position = "fixed";
               fill.style.top = "0";
@@ -1243,25 +1251,9 @@
               fill.style.background = "#f1f5f9";
               fill.style.zIndex = "99999";
               fill.style.pointerEvents = "none";
-            } else {
-              fill.style.display = "none";
-              fill.style.height = "0px";
             }
           }
-
-          // 地圖保持 top:0（不強制下移）；top-bar 只用 CSS 的 safe-top
-          const mapEl = document.getElementById("map");
-          if (mapEl) {
-            mapEl.style.removeProperty("top");
-            mapEl.style.removeProperty("height");
-            mapEl.style.removeProperty("bottom");
-          }
-
-          // 若 env 有值，讓 --safe-top 反映真實值供 top-bar 使用
-          if (h > 0) {
-            document.documentElement.style.setProperty("--safe-top", h + "px");
-          }
-
+          // h===0：交給 CSS env()；不要 removeProperty 把地圖拉回頂部
           try {
             if (typeof map !== "undefined" && map && map.invalidateSize) {
               map.invalidateSize({ pan: false });
@@ -1269,12 +1261,13 @@
           } catch (_) {}
         }
 
-        applyStatusFill();
-        setTimeout(applyStatusFill, 100);
-        setTimeout(applyStatusFill, 400);
-        window.addEventListener("resize", applyStatusFill, { passive: true });
+        applyInset();
+        setTimeout(applyInset, 50);
+        setTimeout(applyInset, 200);
+        setTimeout(applyInset, 600);
+        window.addEventListener("resize", applyInset, { passive: true });
         window.addEventListener("orientationchange", function() {
-          setTimeout(applyStatusFill, 300);
+          setTimeout(applyInset, 300);
         }, { passive: true });
       } catch (_) {}
     })();
