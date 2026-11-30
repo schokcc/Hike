@@ -3066,7 +3066,15 @@ document.getElementById("personal-log-box").style.display = "none";
       const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
       if (demElevationCache.has(cacheKey)) return demElevationCache.get(cacheKey);
 
-      // 1. 先查本地數萬個官方路線高程網格（~60m 內精準命中）
+      // 0. 優先：已知山峰 80m 內直接用山頂高度
+      const allPeaks = (typeof PEAKS_DATA !== "undefined" ? PEAKS_DATA : []).concat(typeof HK100_DATA !== "undefined" ? HK100_DATA : []);
+      for (let i = 0; i < allPeaks.length; i++) {
+        const pk = allPeaks[i];
+        if (!pk || !pk.lat || !pk.height) continue;
+        const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
+        if (d < 40) return pk.height;
+      }
+      // 1. 再查本地官方路線高程網格
       const gi = Math.round(lat * 2000), gj = Math.round(lng * 2000);
       let bestGridH = null, bestGridD = 75;
       for (let di = -1; di <= 1; di++) {
@@ -3079,16 +3087,8 @@ document.getElementById("personal-log-box").style.display = "none";
       }
       if (bestGridH !== null) return bestGridH;
 
-      // 2. 優先匹配已知山峰（200m 內直接用山頂高度）
+      // 2. 後備局部地標＋標高柱距離衰減插值
       let num = 0, den = 0;
-      const allPeaks = (typeof PEAKS_DATA !== "undefined" ? PEAKS_DATA : []).concat(typeof HK100_DATA !== "undefined" ? HK100_DATA : []);
-      for (let i = 0; i < allPeaks.length; i++) {
-        const pk = allPeaks[i];
-        if (!pk || !pk.lat || !pk.height) continue;
-        const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
-        if (d < 60) return pk.height;
-      }
-      // 3. 後備局部地標＋標高柱距離衰減插值
       for (let i = 0; i < KNOWN_LANDMARKS_ELEV.length; i++) {
         const lm = KNOWN_LANDMARKS_ELEV[i];
         const d = getDistanceMeters(lat, lng, lm.lat, lm.lng);
@@ -3215,7 +3215,7 @@ document.getElementById("personal-log-box").style.display = "none";
 
       const badgeEl = document.getElementById("elev-source-badge");
       if (badgeEl) {
-        badgeEl.textContent = hasOfficialEles ? "官方實測高程" : "離線高程網格";
+        badgeEl.textContent = hasOfficialEles ? "官方實測高程" : "估算高程";
       }
 
       function paintProfile(eleArr) {
