@@ -2952,10 +2952,18 @@ document.getElementById("personal-log-box").style.display = "none";
       document.getElementById("edit-supply-input").value = st.supply !== "沒有資料 / 待補" ? st.supply : "";
       document.getElementById("edit-toilet-input").value = st.toilet !== "沒有資料 / 待補" ? st.toilet : "";
 
-      if (rt.coords && rt.coords.length >= 2) {
-        drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350, Array.isArray(rt.eles) ? rt.eles : null);
+      const hasRealEles = Array.isArray(rt.eles) && rt.eles.length >= 2 && rt.eles.some(e => e != null && isFinite(Number(e)));
+      if (hasRealEles && rt.coords && rt.coords.length >= 2) {
+        drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350, rt.eles);
       } else {
-        document.getElementById("elev-profile-box").style.display = "none";
+        const box = document.getElementById("elev-profile-box");
+        if (box) {
+          box.style.display = "block";
+          const badge = document.getElementById("elev-source-badge");
+          if (badge) badge.textContent = "待補";
+          const canvas = document.getElementById("elev-canvas");
+          if (canvas) { const ctx = canvas.getContext("2d"); ctx.clearRect(0, 0, canvas.width, canvas.height); }
+        }
       }
 
       const btn = document.getElementById("sheet-check-btn");
