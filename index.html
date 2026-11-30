@@ -2124,11 +2124,7 @@
     }
 
     function isValidJpCoord(lat, lng) {
-      return lat >= 24.0 && lat <= 46.5 && lng >= 122.0 && lng << 1 ? 0.4 : (estHours < 2 ? 0.6 : 1.0);
-      // water calc removed
-
-      // removed cutoff
-      // removed water
+      return lat >= 24.0 && lat <= 46.5 && lng >= 122.0 && lng <= 146.0;
     }
 
     /**
