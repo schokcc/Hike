@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#f1f5f9" />
+  <!-- CACHE_BUST:v10 -->
   <title>山遊誌 Trail Journal · 香港・日本名山紀錄</title>
 
   <link id="apple-touch-icon" rel="apple-touch-icon" />
@@ -38,20 +39,6 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; -webkit-tap-highlight-color: transparent; }
     body, html { width: 100%; height: 100%; overflow: hidden; background: #e6ecf0; color: var(--text-main); }
 
-    /* PWA standalone：頂部狀態列實色墊底，避免發朦 */
-    html.pwa-standalone, html.pwa-standalone body {
-      background: #f1f5f9;
-    }
-    /* status bar fill via #status-bar-fill */
-    html.pwa-standalone .brand-card,
-    html.pwa-standalone .top-actions,
-    html.pwa-standalone .layer-panel,
-    html.pwa-standalone .desktop-filter-bar {
-      backdrop-filter: none !important;
-      -webkit-backdrop-filter: none !important;
-      background: #ffffff !important;
-    }
-
     #map {
       position: absolute;
       left: 0; right: 0; bottom: 0;
@@ -61,26 +48,69 @@
       z-index: 1;
       background: #e6ecf0;
     }
-    /* 主畫面 App：地圖不伸入狀態列，避免頂部發朦 */
-    html.pwa-standalone #map {
-      top: env(safe-area-inset-top, 0px);
-      height: auto;
-      bottom: 0;
-    }
-    html.pwa-standalone body {
-      background: #f1f5f9;
-    }
-    /* 狀態列實色遮罩（雙重保險） */
-    html.pwa-standalone #status-bar-fill {
-      display: block;
+    #status-bar-fill {
+      display: none;
       position: fixed;
       top: 0; left: 0; right: 0;
-      height: env(safe-area-inset-top, 0px);
+      height: 0;
       background: #f1f5f9;
-      z-index: 6000;
+      z-index: 99999;
       pointer-events: none;
     }
-    #status-bar-fill { display: none; }
+
+    /*
+     * iOS「加到主畫面」專用：不依賴 JS。
+     * 地圖整塊下移，狀態列用實色蓋住，避免地圖透出造成發朦。
+     */
+    @media all and (display-mode: standalone),
+           all and (display-mode: fullscreen) {
+      html, body {
+        background: #f1f5f9 !important;
+      }
+      #status-bar-fill {
+        display: block !important;
+        height: env(safe-area-inset-top, 0px);
+        min-height: env(safe-area-inset-top, 0px);
+        background: #f1f5f9 !important;
+        z-index: 99999 !important;
+      }
+      #map {
+        top: env(safe-area-inset-top, 0px) !important;
+        height: auto !important;
+        bottom: 0 !important;
+        background: #e6ecf0;
+      }
+      .brand-card,
+      .layer-panel,
+      .desktop-filter-bar {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        background: #ffffff !important;
+      }
+    }
+    /* iOS 舊版 navigator.standalone 後備（由 JS 加 class） */
+    html.pwa-standalone, html.pwa-standalone body {
+      background: #f1f5f9 !important;
+    }
+    html.pwa-standalone #status-bar-fill {
+      display: block !important;
+      height: env(safe-area-inset-top, 0px);
+      min-height: env(safe-area-inset-top, 0px);
+      background: #f1f5f9 !important;
+      z-index: 99999 !important;
+    }
+    html.pwa-standalone #map {
+      top: env(safe-area-inset-top, 0px) !important;
+      height: auto !important;
+      bottom: 0 !important;
+    }
+    html.pwa-standalone .brand-card,
+    html.pwa-standalone .layer-panel,
+    html.pwa-standalone .desktop-filter-bar {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: #ffffff !important;
+    }
 
     /* ================= 頂部懸浮列 ================= */
     .top-bar {
@@ -1194,29 +1224,48 @@
     
     (function detectPwaStandalone() {
       try {
-        const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
-          || (window.navigator.standalone === true)
+        const standalone = (window.navigator.standalone === true)
+          || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
           || (window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches);
-        if (standalone) {
-          document.documentElement.classList.add("pwa-standalone");
-          // 強制狀態列／主題色為淺色，避免 iOS 用深色半透明罩造成頂部發朦
-          const setTheme = (color) => {
-            document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute("content", color));
-            let m = document.querySelector('meta[name="theme-color"]');
-            if (!m) {
-              m = document.createElement("meta");
-              m.setAttribute("name", "theme-color");
-              document.head.appendChild(m);
-            }
-            m.setAttribute("content", color);
-            const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
-            if (sb) sb.setAttribute("content", "default");
-          };
-          setTheme("#f1f5f9");
-          // 地圖尺寸在 safe-area 變化後重算
-          setTimeout(() => { try { map && map.invalidateSize({ pan: false }); } catch(_){} }, 200);
-          setTimeout(() => { try { map && map.invalidateSize({ pan: false }); } catch(_){} }, 600);
-        }
+        if (!standalone) return;
+        document.documentElement.classList.add("pwa-standalone");
+        document.body && document.body.classList.add("pwa-standalone");
+
+        // 強制淺色狀態列
+        document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute("content", "#f1f5f9"));
+        const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+        if (sb) sb.setAttribute("content", "default");
+
+        // 直接寫 inline style，避免舊 CSS cache
+        const applyInset = () => {
+          const inset = (getComputedStyle(document.documentElement).getPropertyValue("--safe-top") || "").trim()
+            || "env(safe-area-inset-top, 0px)";
+          const mapEl = document.getElementById("map");
+          if (mapEl) {
+            mapEl.style.setProperty("top", "env(safe-area-inset-top, 0px)", "important");
+            mapEl.style.setProperty("bottom", "0px", "important");
+            mapEl.style.setProperty("height", "auto", "important");
+          }
+          const fill = document.getElementById("status-bar-fill");
+          if (fill) {
+            fill.style.display = "block";
+            fill.style.position = "fixed";
+            fill.style.top = "0";
+            fill.style.left = "0";
+            fill.style.right = "0";
+            fill.style.setProperty("height", "env(safe-area-inset-top, 0px)", "important");
+            fill.style.background = "#f1f5f9";
+            fill.style.zIndex = "99999";
+            fill.style.pointerEvents = "none";
+          }
+          try { if (typeof map !== "undefined" && map) map.invalidateSize({ pan: false }); } catch (_) {}
+        };
+        applyInset();
+        setTimeout(applyInset, 100);
+        setTimeout(applyInset, 400);
+        setTimeout(applyInset, 1000);
+        window.addEventListener("resize", applyInset, { passive: true });
+        window.addEventListener("orientationchange", () => setTimeout(applyInset, 300), { passive: true });
       } catch (_) {}
     })();
 
