@@ -795,13 +795,6 @@
         </div>
       </div>
 
-      <div class="smart-advice-grid" id="smart-advice-box">
-        <<strong id="advice-cutoff">--:--</strong>
-        </div>
-        <<strong id="advice-water">-- L</strong>
-        </div>
-      </div>
-
       <div class="terrain-tags" id="sheet-terrains"></div>
       <div id="sheet-body"></div>
 
@@ -2132,10 +2125,10 @@
 
     function isValidJpCoord(lat, lng) {
       return lat >= 24.0 && lat <= 46.5 && lng >= 122.0 && lng << 1 ? 0.4 : (estHours < 2 ? 0.6 : 1.0);
-      const liters = Math.max(minWater, (estHours * 0.5 * diffFactor)).toFixed(1);
+      // water calc removed
 
-      document.getElementById("advice-cutoff").textContent = `${cutoffFormatted} (日落 ${sunsetStr})`;
-      document.getElementById("advice-water").textContent = `最少 ${liters} L`;
+      // removed cutoff
+      // removed water
     }
 
     /**
@@ -2696,7 +2689,7 @@
       document.getElementById("meta-4-label").textContent = "今日日落";
       document.getElementById("meta-4-val").textContent = getSunsetTime(pk.lat, pk.lng);
 
-      document.getElementById("smart-advice-box").style.display = "none";
+      // smart-advice removed
 
       document.getElementById("sheet-terrains").innerHTML = (pk.terrain || []).map(t => `<span class="t-tag">⛰️ ${t}</span>`).join("");
       const cleanDesc = pk.routeDesc || `位於${regShort}，海拔 ${pk.height} 米。`;
