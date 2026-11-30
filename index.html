@@ -1201,7 +1201,16 @@
     /**
      * 2. 初始化地圖、香港地政總署底圖及日本國土地理院底圖
      */
-    const initialVp = savedModeViewports[appMode] || { center: [22.345, 114.145], zoom: 11 };
+    const initialVp = (() => {
+      const vp = savedModeViewports[appMode];
+      if (appMode === "hk") {
+        if (vp && vp.center && vp.center[0] >= 22.1 && vp.center[0] <= 22.62 && vp.center[1] >= 113.8 && vp.center[1] <= 114.5) return vp;
+        return { center: [22.345, 114.145], zoom: 11 };
+      } else {
+        if (vp && vp.center && vp.center[0] >= 24.0 && vp.center[0] <= 46.5 && vp.center[1] >= 122.0 && vp.center[1] <= 148.0) return vp;
+        return { center: [36.5, 138.0], zoom: 5 };
+      }
+    })();
     const map = L.map("map", {
       center: initialVp.center,
       zoom: initialVp.zoom,
@@ -1914,11 +1923,24 @@
       });
     }
 
+    let isSwitchingMode = false;
+
+    function isValidHkCoord(lat, lng) {
+      return lat >= 22.10 && lat <= 22.62 && lng >= 113.80 && lng <= 114.50;
+    }
+
+    function isValidJpCoord(lat, lng) {
+      return lat >= 24.0 && lat <= 46.5 && lng >= 122.0 && lng <= 148.0;
+    }
+
     map.on("moveend zoomend", () => {
       renderVisiblePosts();
       renderPlannerJunctionNodes();
+      if (isSwitchingMode) return;
       try {
         const c = map.getCenter();
+        if (appMode === "hk" && !isValidHkCoord(c.lat, c.lng)) return;
+        if (appMode === "jp" && !isValidJpCoord(c.lat, c.lng)) return;
         savedModeViewports[appMode] = { center: [Number(c.lat.toFixed(5)), Number(c.lng.toFixed(5))], zoom: map.getZoom() };
         localStorage.setItem("hk_atlas_viewports", JSON.stringify(savedModeViewports));
       } catch (_) {}
@@ -3888,6 +3910,7 @@
     }
 
     function applyAppMode() {
+      isSwitchingMode = true;
       const isJp = appMode === "jp";
       const btn = document.getElementById("mode-toggle-btn");
       if (btn) {
@@ -3907,13 +3930,6 @@
       const sunsetPill = document.getElementById("top-sunset-pill");
       if (sunsetPill) sunsetPill.style.display = isJp ? "none" : "";
 
-      try {
-        if (isJp) { map.setMinZoom(4); map.setMaxZoom(18); }
-        else { map.setMinZoom(10); map.setMaxZoom(18); }
-      } catch (_) {}
-
-      try { updateBasemapOptionsForMode(); } catch (e) {}
-
       document.querySelectorAll("[data-mode-hk]").forEach(el => {
         el.style.display = isJp ? "none" : "";
       });
@@ -3930,28 +3946,46 @@
           } catch (_) {}
         });
         try { selectedRouteLayer && selectedRouteLayer.clearLayers(); } catch (_) {}
+        try { map.setMinZoom(4); map.setMaxZoom(18); } catch (_) {}
+        try { updateBasemapOptionsForMode(); } catch (e) {}
         renderJapanLayers();
-        const vp = savedModeViewports.jp || { center: [36.5, 138.0], zoom: 5 };
-        try { map.setView(vp.center, vp.zoom); } catch (_) {}
+        let vp = savedModeViewports.jp || { center: [36.5, 138.0], zoom: 5 };
+        if (!vp.center || !isValidJpCoord(vp.center[0], vp.center[1])) {
+          vp = { center: [36.5, 138.0], zoom: 5 };
+        }
+        try { map.setView(vp.center, Math.max(4, vp.zoom || 5), { animate: false }); } catch (_) {}
       } else {
         clearJapanLayersFromMap();
+        let vp = savedModeViewports.hk || { center: [22.345, 114.145], zoom: 11 };
+        if (!vp.center || !isValidHkCoord(vp.center[0], vp.center[1])) {
+          vp = { center: [22.345, 114.145], zoom: 11 };
+          savedModeViewports.hk = vp;
+        }
+        try {
+          map.setMinZoom(10);
+          map.setMaxZoom(18);
+          map.setView(vp.center, Math.max(10, vp.zoom || 11), { animate: false });
+        } catch (_) {}
+        try { updateBasemapOptionsForMode(); } catch (e) {}
         try {
           renderAllLayers();
           syncLayers();
           renderVisibleGpxTracks();
         } catch (e) {}
-        const vp = savedModeViewports.hk || { center: [22.345, 114.145], zoom: 11 };
-        try { map.setView(vp.center, vp.zoom); } catch (_) {}
       }
+      setTimeout(() => {
+        try { map.invalidateSize(); } catch (_) {}
+        isSwitchingMode = false;
+      }, 250);
       try { updateDashboard(); } catch (_) {}
     }
 
     const JP_LAYER_STYLE = {
-      hyaku: { color: "#dc2626", radius: 7 },
-      nihyaku: { color: "#ea580c", radius: 6 },
-      sanbyaku: { color: "#ca8a04", radius: 5 },
-      shiro: { color: "#7c3aed", radius: 5 },
-      onsen: { color: "#0891b2", radius: 5 }
+      hyaku: { color: "#dc2626", radius: 6 },
+      nihyaku: { color: "#f97316", radius: 6 },
+      sanbyaku: { color: "#eab308", radius: 6 },
+      shiro: { color: "#7c3aed", radius: 6 },
+      onsen: { color: "#0284c7", radius: 6 }
     };
 
     function clearJapanLayersFromMap() {
@@ -3963,16 +3997,16 @@
     }
 
     function createJpCircleMarker(pk, lid) {
-      const st = JP_LAYER_STYLE[lid] || { color: "#64748b", radius: 5 };
+      const st = JP_LAYER_STYLE[lid] || { color: "#64748b", radius: 6 };
       const done = isPeakDone(pk.id);
       const isPeakCat = ["hyaku", "nihyaku", "sanbyaku"].includes(lid);
       const m = L.circleMarker([pk.lat, pk.lng], {
         renderer: jpCanvasRenderer,
-        radius: done ? st.radius + 1.5 : st.radius,
-        color: "#ffffff",
-        weight: 1.5,
+        radius: 6,
+        color: done ? "#fef08a" : "#ffffff",
+        weight: done ? 2 : 1.5,
         fillColor: done ? "#16a34a" : st.color,
-        fillOpacity: 0.92,
+        fillOpacity: 0.95,
         opacity: 1,
         interactive: true,
         bubblingMouseEvents: false
