@@ -2952,7 +2952,8 @@ document.getElementById("personal-log-box").style.display = "none";
       document.getElementById("edit-supply-input").value = st.supply !== "沒有資料 / 待補" ? st.supply : "";
       document.getElementById("edit-toilet-input").value = st.toilet !== "沒有資料 / 待補" ? st.toilet : "";
 
-      const hasRealEles = Array.isArray(rt.eles) && rt.eles.length >= 2 && rt.eles.some(e => e != null && isFinite(Number(e)));
+      const isOfficialTrail = rt.category === "trail" || rt.type === "trail" || (rt.id && rt.id.startsWith("cty_"));
+      const hasRealEles = isOfficialTrail && Array.isArray(rt.eles) && rt.eles.length >= 2 && rt.eles.some(e => e != null && isFinite(Number(e)));
       if (hasRealEles && rt.coords && rt.coords.length >= 2) {
         drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350, rt.eles);
       } else {
