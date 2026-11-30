@@ -2180,11 +2180,32 @@
     function toggleLayerPanel() { document.getElementById("layer-panel").classList.toggle("open"); }
 
     function resetModeViewport() {
-      if (appMode === "jp") {
-        map.setView(JP_DEFAULT_VP.center, JP_DEFAULT_VP.zoom);
-      } else {
-        map.setView(HK_DEFAULT_VP.center, HK_DEFAULT_VP.zoom);
-      }
+      const isJp = appMode === "jp";
+      try {
+        if (isJp) {
+          map.setMinZoom(4);
+          map.setMaxZoom(18);
+          map.setView(JP_DEFAULT_VP.center, JP_DEFAULT_VP.zoom, { animate: false });
+        } else {
+          map.setMinZoom(10);
+          map.setMaxZoom(18);
+          // 必須回到香港範圍，地政總署瓦片才會顯示（否則整圖變灰）
+          map.setView(HK_DEFAULT_VP.center, HK_DEFAULT_VP.zoom, { animate: false });
+        }
+      } catch (_) {}
+      try {
+        if (typeof forceBasemapRedraw === "function") forceBasemapRedraw();
+      } catch (_) {}
+      try { map.invalidateSize({ pan: false }); } catch (_) {}
+      // 同步記憶視角，避免下次切換又停在錯誤座標
+      try {
+        if (typeof savedModeViewports === "object" && savedModeViewports) {
+          savedModeViewports[isJp ? "jp" : "hk"] = isJp
+            ? { center: [JP_DEFAULT_VP.center[0], JP_DEFAULT_VP.center[1]], zoom: JP_DEFAULT_VP.zoom }
+            : { center: [HK_DEFAULT_VP.center[0], HK_DEFAULT_VP.center[1]], zoom: HK_DEFAULT_VP.zoom };
+          localStorage.setItem("hk_atlas_viewports", JSON.stringify(savedModeViewports));
+        }
+      } catch (_) {}
     }
 
     const LAYER_TOGGLE_MAP = [
@@ -4257,35 +4278,19 @@
           } catch (_) {}
         });
         try { selectedRouteLayer && selectedRouteLayer.clearLayers(); } catch (_) {}
-        try { map.setMinZoom(4); map.setMaxZoom(18); } catch (_) {}
-        // 先移到日本視野，再換國土地理院底圖（避免灰圖）
-        try {
-          const vp = (savedModeViewports && savedModeViewports.jp) || JP_DEFAULT_VP;
-          map.setView(vp.center, Math.max(4, vp.zoom || JP_DEFAULT_VP.zoom), { animate: false });
-        } catch (_) {
-          try { map.setView(JP_DEFAULT_VP.center, JP_DEFAULT_VP.zoom, { animate: false }); } catch (__){}
-        }
+        // 先重置到日本預設視角，再換底圖（等同手動按「重置視角」）
+        try { resetModeViewport(); } catch (_) {}
         try { updateBasemapOptionsForMode(); } catch (e) {}
+        try { resetModeViewport(); } catch (_) {}
         try { forceBasemapRedraw(); } catch (_) {}
         renderJapanLayers();
       } else {
         clearJapanLayersFromMap();
-        try {
-          map.setMinZoom(10);
-          map.setMaxZoom(18);
-        } catch (_) {}
-        // 關鍵：先把視野拉回香港範圍，再載入地政總署瓦片
-        // （地政總署圖磚只覆蓋香港，若仍停在日本座標會整圖變灰）
-        try {
-          const vp = (savedModeViewports && savedModeViewports.hk) || HK_DEFAULT_VP;
-          let z = vp.zoom || HK_DEFAULT_VP.zoom;
-          if (z < 10) z = 10;
-          if (z > 18) z = 18;
-          map.setView(vp.center, z, { animate: false });
-        } catch (_) {
-          try { map.setView(HK_DEFAULT_VP.center, HK_DEFAULT_VP.zoom, { animate: false }); } catch (__){}
-        }
+        // 先重置到香港預設視角，再載地政總署瓦片（避免日本座標下整圖變灰）
+        try { resetModeViewport(); } catch (_) {}
         try { updateBasemapOptionsForMode(); } catch (e) {}
+        // 底圖切完再重置一次 + 強制重畫瓦片
+        try { resetModeViewport(); } catch (_) {}
         try { forceBasemapRedraw(); } catch (_) {}
         try {
           renderAllLayers();
@@ -4297,12 +4302,20 @@
       }
       try { map.invalidateSize({ pan: false }); } catch (_) {}
       setTimeout(() => {
-        try { forceBasemapRedraw(); map.invalidateSize({ pan: false }); } catch (_) {}
+        try {
+          resetModeViewport();
+          forceBasemapRedraw();
+          map.invalidateSize({ pan: false });
+        } catch (_) {}
       }, 150);
       setTimeout(() => {
-        try { forceBasemapRedraw(); map.invalidateSize({ pan: false }); } catch (_) {}
+        try {
+          resetModeViewport();
+          forceBasemapRedraw();
+          map.invalidateSize({ pan: false });
+        } catch (_) {}
         isSwitchingMode = false;
-      }, 400);
+      }, 450);
       try { updateDashboard(); } catch (_) {}
     }
 
