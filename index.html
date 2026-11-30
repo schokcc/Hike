@@ -3079,8 +3079,16 @@ document.getElementById("personal-log-box").style.display = "none";
       }
       if (bestGridH !== null) return bestGridH;
 
-      // 2. 後備局部地標＋標高柱距離衰減插值
+      // 2. 優先匹配已知山峰（200m 內直接用山頂高度）
       let num = 0, den = 0;
+      const allPeaks = (typeof PEAKS_DATA !== "undefined" ? PEAKS_DATA : []).concat(typeof HK100_DATA !== "undefined" ? HK100_DATA : []);
+      for (let i = 0; i < allPeaks.length; i++) {
+        const pk = allPeaks[i];
+        if (!pk || !pk.lat || !pk.height) continue;
+        const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
+        if (d < 60) return pk.height;
+      }
+      // 3. 後備局部地標＋標高柱距離衰減插值
       for (let i = 0; i < KNOWN_LANDMARKS_ELEV.length; i++) {
         const lm = KNOWN_LANDMARKS_ELEV[i];
         const d = getDistanceMeters(lat, lng, lm.lat, lm.lng);
