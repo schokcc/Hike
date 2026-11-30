@@ -42,15 +42,7 @@
     html.pwa-standalone, html.pwa-standalone body {
       background: #f1f5f9;
     }
-    html.pwa-standalone body::before {
-      content: "";
-      position: fixed;
-      top: 0; left: 0; right: 0;
-      height: env(safe-area-inset-top, 0px);
-      background: #f1f5f9;
-      z-index: 5000;
-      pointer-events: none;
-    }
+    /* status bar fill via #status-bar-fill */
     html.pwa-standalone .brand-card,
     html.pwa-standalone .top-actions,
     html.pwa-standalone .layer-panel,
@@ -60,7 +52,35 @@
       background: #ffffff !important;
     }
 
-    #map { width: 100%; height: 100%; z-index: 1; }
+    #map {
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background: #e6ecf0;
+    }
+    /* 主畫面 App：地圖不伸入狀態列，避免頂部發朦 */
+    html.pwa-standalone #map {
+      top: env(safe-area-inset-top, 0px);
+      height: auto;
+      bottom: 0;
+    }
+    html.pwa-standalone body {
+      background: #f1f5f9;
+    }
+    /* 狀態列實色遮罩（雙重保險） */
+    html.pwa-standalone #status-bar-fill {
+      display: block;
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background: #f1f5f9;
+      z-index: 6000;
+      pointer-events: none;
+    }
+    #status-bar-fill { display: none; }
 
     /* ================= 頂部懸浮列 ================= */
     .top-bar {
@@ -424,6 +444,7 @@
   </style>
 </head>
 <body>
+  <div id="status-bar-fill" aria-hidden="true"></div>
 
   <div id="map"></div>
 
@@ -1174,8 +1195,28 @@
     (function detectPwaStandalone() {
       try {
         const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
-          || (window.navigator.standalone === true);
-        if (standalone) document.documentElement.classList.add("pwa-standalone");
+          || (window.navigator.standalone === true)
+          || (window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches);
+        if (standalone) {
+          document.documentElement.classList.add("pwa-standalone");
+          // 強制狀態列／主題色為淺色，避免 iOS 用深色半透明罩造成頂部發朦
+          const setTheme = (color) => {
+            document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute("content", color));
+            let m = document.querySelector('meta[name="theme-color"]');
+            if (!m) {
+              m = document.createElement("meta");
+              m.setAttribute("name", "theme-color");
+              document.head.appendChild(m);
+            }
+            m.setAttribute("content", color);
+            const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+            if (sb) sb.setAttribute("content", "default");
+          };
+          setTheme("#f1f5f9");
+          // 地圖尺寸在 safe-area 變化後重算
+          setTimeout(() => { try { map && map.invalidateSize({ pan: false }); } catch(_){} }, 200);
+          setTimeout(() => { try { map && map.invalidateSize({ pan: false }); } catch(_){} }, 600);
+        }
       } catch (_) {}
     })();
 
