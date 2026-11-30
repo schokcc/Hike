@@ -123,11 +123,14 @@
     }
     html.pwa-standalone .brand-card,
     html.pwa-standalone .layer-panel,
-    html.pwa-standalone .desktop-filter-bar,
-    html.pwa-standalone .btn {
+    html.pwa-standalone .desktop-filter-bar {
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
       background: #ffffff !important;
+    }
+    html.pwa-standalone .btn {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
     }
 
     /* ================= 頂部懸浮列 ================= */
@@ -1349,7 +1352,26 @@
       renderAllLayers();
     }
 
-    function formatDuration(hours) {
+    
+    function splitSupplyToilet(raw) {
+      if (!raw || raw === "沒有資料 / 待補") return { supply: "沒有資料 / 待補", toilet: "沒有資料 / 待補" };
+      const s = String(raw);
+      // Try to split on common separators
+      let supply = s, toilet = "沒有資料 / 待補";
+      const toiletMatch = s.match(/廁所[：:]?\s*([^；;。\n]+)/);
+      const supplyMatch = s.match(/補給[：:]?\s*([^；;。\n]+)/);
+      if (toiletMatch) toilet = toiletMatch[1].trim();
+      if (supplyMatch) supply = supplyMatch[1].trim();
+      else if (toiletMatch) {
+        // Remove toilet part from supply
+        supply = s.replace(/[；;]?\s*廁所[：:]?[^；;。\n]*/g, "").replace(/補給[：:]?/g, "").trim() || "沒有資料 / 待補";
+      }
+      if (!supply) supply = "沒有資料 / 待補";
+      if (!toilet) toilet = "沒有資料 / 待補";
+      return { supply, toilet };
+    }
+
+function formatDuration(hours) {
       const h = Number(hours) || 0;
       if (h < 1) {
         return `${Math.max(5, Math.round(h * 60))} 分鐘`;
@@ -1431,7 +1453,14 @@
       maxNativeZoom: 15, maxZoom: 18, opacity: 0.34
     });
 
-    function switchBasemap(val) {
+    
+    map.on("click", function(e) {
+      if (plannerMode && appMode !== "jp") {
+        addCustomMapClickPoint(e.latlng);
+      }
+    });
+
+function switchBasemap(val) {
       const all = [landsdTopoGroup, openTopoGroup, landsdImageryGroup, esriGroup, gsiGroup, gsiPaleGroup, osmGroup, openTopoWorldGroup];
       all.forEach(g => { if (map.hasLayer(g)) map.removeLayer(g); });
       let active = esriGroup;
@@ -1452,7 +1481,76 @@
       } catch (_) {}
     }
 
-    function toggleContourOverlay(checked) {
+    
+    function toggleLayerPanel() {
+      const panel = document.getElementById("layer-panel");
+      if (!panel) return;
+      panel.classList.toggle("open");
+    }
+
+    function syncLayers() {
+      const mapPairs = [
+        ["toggle-hk100", "hk100"],
+        ["toggle-peaks", "peaks"],
+        ["toggle-seasonal", "seasonal"],
+        ["toggle-maclehose", "maclehose"],
+        ["toggle-wilson", "wilson"],
+        ["toggle-lantau", "lantau"],
+        ["toggle-hktrail", "hktrail"],
+        ["toggle-ancient", "ancient"],
+        ["toggle-country", "country"],
+        ["toggle-challenge", "challenge"],
+        ["toggle-posts", "posts"]
+      ];
+      mapPairs.forEach(([cbId, layerKey]) => {
+        const cb = document.getElementById(cbId);
+        const layer = layers[layerKey];
+        if (!cb || !layer) return;
+        if (cb.checked) {
+          if (!map.hasLayer(layer)) map.addLayer(layer);
+        } else {
+          if (map.hasLayer(layer)) map.removeLayer(layer);
+        }
+      });
+      if (typeof renderVisiblePosts === "function") renderVisiblePosts();
+    }
+
+    function setAllLayers(on) {
+      const ids = [
+        "toggle-hk100", "toggle-peaks", "toggle-seasonal",
+        "toggle-maclehose", "toggle-wilson", "toggle-lantau", "toggle-hktrail",
+        "toggle-ancient", "toggle-country", "toggle-challenge", "toggle-posts"
+      ];
+      ids.forEach(id => {
+        const cb = document.getElementById(id);
+        if (cb) cb.checked = !!on;
+      });
+      syncLayers();
+    }
+
+    function resetModeViewport() {
+      if (appMode === "jp") {
+        map.setView([36.2, 138.0], 6);
+      } else {
+        map.setView([22.345, 114.145], 11);
+      }
+    }
+
+    function addCustomMapClickPoint(latlng) {
+      if (!latlng) return;
+      const pt = {
+        id: "custom_" + Date.now(),
+        name: "自訂點",
+        lat: latlng.lat,
+        lng: latlng.lng,
+        height: 0
+      };
+      plannedPoints.push(pt);
+      updatePlannerUI();
+      renderAllLayers();
+    }
+
+function toggleContourOverlay(checked) {
       if (checked) {
         if (!map.hasLayer(contourHillshadeOverlay)) map.addLayer(contourHillshadeOverlay);
       } else {
@@ -2753,6 +2851,7 @@ document.getElementById("sheet-terrains").innerHTML = "";
 
     function openRouteSheet(rt, rType, clickLatLng = null) {
       activeItem = { type: rType, data: rt };
+      try {
       if (rt && Array.isArray(rt.coords) && rt.coords.length >= 2) {
         highlightSelectedRoute(rt.coords, clickLatLng);
       }
@@ -2846,6 +2945,9 @@ document.getElementById("personal-log-box").style.display = "none";
       btn.textContent = isDone ? "🏅 已完成此路線（點擊取消）" : "✓ 標記此路線為已完成";
       btn.onclick = toggleCurrentItem;
 
+      } catch (err) {
+        console.warn("openRouteSheet partial error", err);
+      }
       openSheetHalf();
     }
 
