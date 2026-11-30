@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hk-trail-atlas-offline-v27';
+const CACHE_NAME = 'hk-trail-atlas-offline-v28';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -32,23 +32,34 @@ self.addEventListener('activate', event => {
   );
 });
 
+const TILE_CACHE = 'hk-tiles-v1';
+const TILE_LIMIT = 400;
+
+async function trimTileCache() {
+  const cache = await caches.open(TILE_CACHE);
+  const keys = await cache.keys();
+  if (keys.length > TILE_LIMIT) {
+    for (let i = 0; i < keys.length - TILE_LIMIT; i++) {
+      await cache.delete(keys[i]);
+    }
+  }
+}
+
 self.addEventListener('fetch', event => {
   const url = event.request.url;
-  if (
-    url.includes('geodata.gov.hk') ||
-    url.includes('arcgisonline.com') ||
-    url.includes('unpkg.com') ||
-    url.includes('cyberjapandata.gsi.go.jp') ||
-    url.endsWith('.json') ||
-    url.endsWith('.html') ||
-    url.endsWith('.png')
-  ) {
+  const isTile = url.includes('geodata.gov.hk') || url.includes('arcgisonline.com') || url.includes('cyberjapandata.gsi.go.jp');
+  const isCore = url.endsWith('.json') || url.endsWith('.html') || url.endsWith('.png') || url.includes('unpkg.com');
+  if (isTile || isCore) {
     event.respondWith(
       caches.match(event.request).then(cached => {
         const fetchPromise = fetch(event.request).then(networkRes => {
           if (networkRes && networkRes.status === 200) {
             const clone = networkRes.clone();
-            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+            const cacheName = isTile ? TILE_CACHE : CACHE_NAME;
+            caches.open(cacheName).then(cache => {
+              cache.put(event.request, clone);
+              if (isTile) trimTileCache();
+            });
           }
           return networkRes;
         }).catch(() => cached);

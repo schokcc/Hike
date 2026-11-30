@@ -1392,16 +1392,7 @@ function formatDuration(hours) {
     /**
      * 2. 初始化地圖、香港地政總署底圖及日本國土地理院底圖
      */
-    const _unusedInitialVp = (() => {
-      const vp = savedModeViewports[appMode];
-      if (appMode === "hk") {
-        if (vp && vp.center && vp.center[0] >= 22.1 && vp.center[0] <= 22.62 && vp.center[1] >= 113.8 && vp.center[1] <= 114.5) return vp;
-        return { center: [22.345, 114.145], zoom: 11 };
-      } else {
-        if (vp && vp.center && vp.center[0] >= 24.0 && vp.center[0] <= 46.5 && vp.center[1] >= 122.0 && vp.center[1] <= 148.0) return vp;
-        return { center: [36.5, 138.0], zoom: 5 };
-      }
-    })();
+    
     const bootVp = appMode === "jp" ? JP_DEFAULT_VP : HK_DEFAULT_VP;
     const map = L.map("map", {
       center: bootVp.center,
@@ -1529,11 +1520,8 @@ function switchBasemap(val) {
     }
 
     function resetModeViewport() {
-      if (appMode === "jp") {
-        map.setView([36.2, 138.0], 6);
-      } else {
-        map.setView([22.345, 114.145], 11);
-      }
+      const vp = (appMode === "jp") ? JP_DEFAULT_VP : HK_DEFAULT_VP;
+      map.setView(vp.center, vp.zoom);
     }
 
     function addCustomMapClickPoint(latlng) {
@@ -1543,7 +1531,8 @@ function switchBasemap(val) {
         name: "自訂點",
         lat: latlng.lat,
         lng: latlng.lng,
-        height: 0
+        height: 0,
+        isCustomFreePoint: true
       };
       plannedPoints.push(pt);
       updatePlannerUI();
@@ -2016,9 +2005,11 @@ function toggleContourOverlay(checked) {
     }
 
     function formatStars(val) {
-      const full = Math.floor(val);
-      const half = (val % 1) >= 0.5 ? "½" : "";
-      return "★".repeat(full) + half + ` (${val.toFixed(1)})`;
+      const n = Number(val);
+      if (!isFinite(n)) return "★ (–)";
+      const full = Math.floor(n);
+      const half = (n % 1) >= 0.5 ? "½" : "";
+      return "★".repeat(full) + half + ` (${n.toFixed(1)})`;
     }
 
     /**
@@ -2904,7 +2895,7 @@ document.getElementById("sheet-terrains").innerHTML = "";
 
       const startCoord = (rt.coords && rt.coords[0]) ? rt.coords[0] : [22.345, 114.145];
 document.getElementById("personal-log-box").style.display = "none";
-      document.getElementById("sheet-terrains").innerHTML = (rt.terrain || []).map(t => `<span class="t-tag">⛰️ ${t}</span>`).join("");
+      document.getElementById("sheet-terrains").innerHTML = (Array.isArray(rt.terrain) ? rt.terrain : []).map(t => `<span class="t-tag">⛰️ ${t}</span>`).join("");
 
       const guideText = rt.guide || rt.desc || "沒有資料 / 待補";
       let bodyHtml = `<div class="info-row">🧭 <strong>路線指引：</strong>${guideText}</div>`;
