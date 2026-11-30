@@ -125,7 +125,17 @@
       background: #f1f5f9 !important;
     }
     html.pwa-standalone .top-bar {
-      top: 8px !important;
+      top: calc(env(safe-area-inset-top, 0px) + 20px) !important;
+    }
+    html.pwa-standalone #map {
+      top: env(safe-area-inset-top, 0px) !important;
+      height: calc(100% - env(safe-area-inset-top, 0px)) !important;
+    }
+    html.pwa-standalone .brand-card,
+    html.pwa-standalone .top-right-btns .btn {
+      background: #ffffff !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
     }
     html.pwa-standalone .brand-card,
     html.pwa-standalone .layer-panel,
