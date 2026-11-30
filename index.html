@@ -39,25 +39,29 @@
     /* ================= 頂部懸浮列 ================= */
     .top-bar {
       position: absolute; top: calc(var(--safe-top) + 8px); left: 10px; right: 10px; z-index: 1000;
-      display: flex; justify-content: space-between; align-items: center; pointer-events: none; gap: 8px;
+      display: flex; justify-content: space-between; align-items: center; pointer-events: none; gap: 6px;
     }
 
     .brand-card {
-      background: var(--bg-panel); backdrop-filter: blur(12px); padding: 8px 12px;
+      background: var(--bg-panel); backdrop-filter: blur(12px); padding: 7px 10px;
       border-radius: 14px; box-shadow: var(--shadow-lg); border: 1px solid var(--border-light);
       pointer-events: auto; min-width: 0; flex-shrink: 1;
     }
 
-    .brand-header-row { display: flex; align-items: center; gap: 6px; }
-    .brand-title { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .brand-header-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .brand-title { font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .sunset-pill {
+      font-size: 10.5px; font-weight: 700; color: #b45309; background: #fffbeb;
+      border: 1px solid #fde68a; padding: 1px 6px; border-radius: 99px; white-space: nowrap;
+    }
     .progress-mini { margin-top: 3px; font-size: 11px; color: var(--text-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .progress-bar-bg { width: 100%; height: 4px; background: #e2e8f0; border-radius: 99px; margin-top: 4px; overflow: hidden; }
     .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #10b981, #059669); width: 0%; transition: width 0.4s; }
 
-    .top-right-btns { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 6px; pointer-events: auto; flex-shrink: 0; }
+    .top-right-btns { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 5px; pointer-events: auto; flex-shrink: 0; }
     .btn {
       background: var(--bg-panel); backdrop-filter: blur(12px); border: 1px solid var(--border-light);
-      color: var(--text-main); padding: 8px 11px; border-radius: 12px; font-size: 12px; font-weight: 700;
+      color: var(--text-main); padding: 8px 10px; border-radius: 12px; font-size: 12px; font-weight: 700;
       cursor: pointer; box-shadow: var(--shadow-lg); transition: all 0.15s; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
     }
     .btn:active { transform: scale(0.96); }
@@ -86,15 +90,15 @@
 
     /* ================= 連走規劃懸浮工作列 ================= */
     .planner-bar {
-      position: absolute; top: calc(var(--safe-top) + 68px); left: 10px; right: 10px; max-width: 400px; z-index: 1020;
+      position: absolute; top: calc(var(--safe-top) + 68px); left: 10px; right: 10px; max-width: 420px; z-index: 1020;
       background: #0f172a; color: #ffffff; padding: 12px 14px; border-radius: 14px;
       box-shadow: var(--shadow-lg); display: none;
     }
     .planner-bar.open { display: block; }
     .planner-list { font-size: 12px; color: #cbd5e1; margin: 6px 0; max-height: 72px; overflow-y: auto; line-height: 1.45; }
     .planner-stats { display: flex; justify-content: space-between; font-size: 12px; background: rgba(255,255,255,0.1); padding: 6px 8px; border-radius: 8px; margin-bottom: 8px; }
-    .planner-btns { display: flex; gap: 5px; flex-wrap: wrap; }
-    .p-btn { flex: 1; min-width: 58px; padding: 7px 4px; border: none; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+    .planner-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+    .p-btn { flex: 1; min-width: 52px; padding: 7px 3px; border: none; border-radius: 8px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
     .saved-plans-box {
       margin-top: 8px; padding-top: 8px; border-top: 1px dashed rgba(255,255,255,0.2);
       font-size: 11px; color: #e2e8f0; max-height: 92px; overflow-y: auto;
@@ -255,6 +259,11 @@
     .advice-card.water { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
     .advice-card strong { display: block; font-size: 12.5px; margin-top: 1px; }
 
+    .nearest-post-banner {
+      background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+      padding: 6px 10px; border-radius: 9px; font-size: 11.5px; font-weight: 700; margin-bottom: 8px;
+    }
+
     .terrain-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 10px; }
     .t-tag { background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 6px; }
 
@@ -289,6 +298,20 @@
     .roster-row { cursor: pointer; }
     .roster-row:hover { background: #f8fafc; }
 
+    /* 日本子分頁標籤列 */
+    .jp-subtabs {
+      display: flex; gap: 5px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px;
+      border-bottom: 1px solid #e2e8f0; -webkit-overflow-scrolling: touch;
+    }
+    .jp-subtab-btn {
+      border: 1px solid #cbd5e1; background: #f8fafc; color: #334155;
+      padding: 6px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 700;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+    .jp-subtab-btn.active {
+      background: #dc2626; color: #ffffff; border-color: #dc2626;
+    }
+
     .radar-item { display: flex; justify-content: space-between; align-items: center; padding: 7px 10px; background: #f8fafc; border-radius: 9px; margin-bottom: 5px; font-size: 12px; border: 1px solid #e2e8f0; cursor: pointer; }
 
     .cluster-hk100 { background-color: rgba(5, 150, 105, 0.25); border-radius: 50%; }
@@ -302,14 +325,14 @@
       .mobile-tab-bar { display: grid; }
       .filter-fab { display: flex; }
 
-      .brand-card { max-width: calc(100vw - 178px); padding: 6px 10px; }
-      .brand-title { font-size: 13px; }
-      .progress-mini { font-size: 10.5px; }
-      .top-right-btns .btn { padding: 8px 9px; font-size: 11.5px; }
+      .brand-card { max-width: calc(100vw - 196px); padding: 6px 9px; }
+      .brand-title { font-size: 12.5px; }
+      .sunset-pill { font-size: 9.5px; padding: 1px 5px; }
+      .progress-mini { font-size: 10px; }
+      .top-right-btns .btn { padding: 8px 8px; font-size: 11.5px; }
 
       .layer-panel { width: calc(100vw - 20px); max-width: 340px; top: calc(var(--safe-top) + 52px); max-height: 68dvh; }
 
-      /* 手機版連走規劃面板停靠於底部導航列正上方，釋放上半部地圖選點空間 */
       .planner-bar {
         top: auto;
         bottom: calc(66px + var(--safe-bottom));
@@ -346,6 +369,7 @@
     <div class="brand-card">
       <div class="brand-header-row">
         <div class="brand-title">🏔️ 山遊誌</div>
+        <span class="sunset-pill" id="top-sunset-pill">🌇 日落 --:--</span>
       </div>
       <div class="progress-mini">
         百登 <strong id="top-hk100-count">0</strong>/100 · 標高柱 <strong id="top-count">0</strong>/<span id="top-total">0</span>
@@ -354,6 +378,7 @@
     </div>
 
     <div class="top-right-btns">
+      <button class="btn" onclick="openQuickSearchModal()" title="全域快速搜尋山峰與路線">🔍 搜山</button>
       <button class="btn btn-loc-sos" onclick="locateAndOpenSos()" title="即時 GPS 定位並開啟求救座標及山峰雷達">📍 定位/求救</button>
       <button class="btn" onclick="toggleLayerPanel()">☑️ 圖層</button>
 
@@ -395,7 +420,7 @@
   <!-- 連走行程規劃懸浮面板 -->
   <div class="planner-bar" id="planner-bar">
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <strong style="font-size:12.5px;">🧭 連走規劃（點擊山峰、藍色路口或任意地圖點）</strong>
+      <strong style="font-size:12.5px;">🧭 連走規劃（點擊山峰、藍色路口或地圖任意點）</strong>
       <button style="background:none; border:none; color:#94a3b8; font-size:16px; cursor:pointer;" onclick="togglePlannerMode()">✕</button>
     </div>
     <div class="planner-list" id="planner-peaks-list">請在地圖上依序點擊 2 個或以上節點以規劃路線...</div>
@@ -406,10 +431,11 @@
     </div>
     <div class="planner-btns">
       <button class="p-btn" style="background:#475569; color:#fff;" onclick="undoPlannerPoint()">↩️ 復原</button>
+      <button class="p-btn" style="background:#0369a1; color:#fff;" onclick="mirrorPlannerOutAndBack()" title="原路折返至起點">🔄 折返</button>
       <button class="p-btn" style="background:#334155; color:#fff;" onclick="clearPlanner()">清空</button>
       <button class="p-btn" style="background:#d97706; color:#fff;" onclick="saveCurrentPlan()">💾 保存</button>
-      <button class="p-btn" style="background:#0284c7; color:#fff;" onclick="showPlannerDetail()">詳情/海拔</button>
-      <button class="p-btn" style="background:#059669; color:#fff;" onclick="exportPlannerGPX()">匯出 GPX</button>
+      <button class="p-btn" style="background:#0284c7; color:#fff;" onclick="showPlannerDetail()">詳情</button>
+      <button class="p-btn" style="background:#059669; color:#fff;" onclick="exportPlannerGPX()">GPX</button>
     </div>
     <div class="saved-plans-box" id="saved-plans-container" style="display:none;">
       <div style="font-weight:700; color:#93c5fd;">📌 已保存自訂連走（最多 5 條）</div>
@@ -417,13 +443,14 @@
     </div>
   </div>
 
-  <!-- 圖層複選控制面板 -->
+  <!-- 圖層複選與底圖切換面板 -->
   <div class="layer-panel" id="layer-panel">
     <div class="layer-header-actions">
       <span style="font-size:13px; font-weight:800;">底圖與圖層控制</span>
       <div>
         <button class="mini-link" onclick="setAllLayers(true)">全選</button> ·
         <button class="mini-link" onclick="setAllLayers(false)">全不選</button> ·
+        <button class="mini-link" onclick="resetModeViewport()">重置視角</button> ·
         <button class="mini-link" style="color:#64748b;" onclick="toggleLayerPanel()">關閉</button>
       </div>
     </div>
@@ -437,15 +464,12 @@
     </select>
 
     <div data-mode-jp id="jp-layer-panel" style="display:none;">
-      <div class="layer-section-title">日本圖層（可開關）</div>
-      <label class="toggle-row"><span>🔴 日本百名山</span><input type="checkbox" id="jp-toggle-hyaku" checked onchange="toggleJapanLayer('hyaku', this.checked)" /></label>
-      <label class="toggle-row"><span>🟠 日本二百名山</span><input type="checkbox" id="jp-toggle-nihyaku" checked onchange="toggleJapanLayer('nihyaku', this.checked)" /></label>
-      <label class="toggle-row"><span>🟡 日本三百名山</span><input type="checkbox" id="jp-toggle-sanbyaku" checked onchange="toggleJapanLayer('sanbyaku', this.checked)" /></label>
-      <label class="toggle-row"><span>🟣 日本の城</span><input type="checkbox" id="jp-toggle-shiro" checked onchange="toggleJapanLayer('shiro', this.checked)" /></label>
-      <label class="toggle-row"><span>🔵 温泉</span><input type="checkbox" id="jp-toggle-onsen" checked onchange="toggleJapanLayer('onsen', this.checked)" /></label>
-      <label class="toggle-row"><span>💧 滝</span><input type="checkbox" id="jp-toggle-taki" checked onchange="toggleJapanLayer('taki', this.checked)" /></label>
-      <label class="toggle-row"><span>🌸 遊歩・景勝</span><input type="checkbox" id="jp-toggle-yuho" checked onchange="toggleJapanLayer('yuho', this.checked)" /></label>
-      <label class="toggle-row"><span>📜 歴史の道</span><input type="checkbox" id="jp-toggle-rekishi" checked onchange="toggleJapanLayer('rekishi', this.checked)" /></label>
+      <div class="layer-section-title">日本圖層（5大精選分類）</div>
+      <label class="toggle-row"><span>🔴 日本百名山 (100)</span><input type="checkbox" id="jp-toggle-hyaku" checked onchange="toggleJapanLayer('hyaku', this.checked)" /></label>
+      <label class="toggle-row"><span>🟠 日本二百名山 (100)</span><input type="checkbox" id="jp-toggle-nihyaku" checked onchange="toggleJapanLayer('nihyaku', this.checked)" /></label>
+      <label class="toggle-row"><span>🟡 日本三百名山 (101)</span><input type="checkbox" id="jp-toggle-sanbyaku" checked onchange="toggleJapanLayer('sanbyaku', this.checked)" /></label>
+      <label class="toggle-row"><span>🟣 日本の城 (100)</span><input type="checkbox" id="jp-toggle-shiro" checked onchange="toggleJapanLayer('shiro', this.checked)" /></label>
+      <label class="toggle-row"><span>🔵 温泉 (100)</span><input type="checkbox" id="jp-toggle-onsen" checked onchange="toggleJapanLayer('onsen', this.checked)" /></label>
     </div>
 
     <div data-mode-hk id="hk-layer-panel">
@@ -612,6 +636,8 @@
     </div>
 
     <div class="sheet-scroll-body">
+      <div class="nearest-post-banner" id="route-nearest-post-banner" style="display:none;"></div>
+
       <div class="meta-grid" id="meta-grid-container">
         <div class="meta-box" id="meta-box-1">
           <div class="meta-label" id="meta-1-label">海拔 / 距離</div>
@@ -686,7 +712,21 @@
     </div>
   </div>
 
-  <!-- 📍 實時定位、緊急求救座標與 360° 山峰雷達 Modal -->
+  <!-- 🔍 全域快速搜尋 Modal -->
+  <div class="modal-backdrop" id="quick-search-modal" onclick="if(event.target===this) closeQuickSearchModal()">
+    <div class="modal-card" style="max-width:520px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="font-size:17px;">🔍 全域快速搜尋（香港＋日本）</h3>
+        <button class="circle-icon-btn circle-icon-close" onclick="closeQuickSearchModal()">✕</button>
+      </div>
+      <input type="text" id="global-search-input" class="note-input" style="font-size:14px; padding:10px 12px;" placeholder="輸入山峰、標高柱、路線或日本名山／城／温泉..." oninput="runGlobalQuickSearch(this.value)" />
+      <div id="global-search-results" style="max-height:55dvh; overflow-y:auto; margin-top:10px; display:grid; gap:6px;">
+        <div style="font-size:12px; color:#64748b; padding:8px;">輸入關鍵字即時搜尋香港百登、210 標高柱、遠足徑、經典路線及日本 501 個地點...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📍 實時定位、緊急求救座標與 360° 山峰雷達 Modal（不含撥號按鈕） -->
   <div class="modal-backdrop" id="sos-modal" onclick="if(event.target===this) closeSosModal()">
     <div class="modal-card" style="max-width:480px;">
       <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -695,8 +735,12 @@
       </div>
 
       <div style="background:#fff1f2; border:1px solid #fecdd3; border-radius:14px; padding:12px; margin:12px 0;">
-        <div style="font-size:11.5px; color:#9f1239; font-weight:700;">目前 GPS 精準座標 (WGS84)</div>
-        <div style="font-size:20px; font-weight:900; color:#881337; margin:4px 0; font-family:monospace;" id="sos-coords-text">定位取得中...</div>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:#9f1239; font-weight:700;">目前 GPS 精準座標 (WGS84)</span>
+          <span style="font-size:11px; color:#be123c; font-weight:800;" id="sos-accuracy-text">定位中...</span>
+        </div>
+        <div style="font-size:19px; font-weight:900; color:#881337; margin:4px 0 2px; font-family:monospace;" id="sos-coords-text">定位取得中...</div>
+        <div style="font-size:12px; font-weight:700; color:#9f1239; font-family:monospace; margin-bottom:4px;" id="sos-dms-text">--</div>
         <div style="font-size:12.5px; color:#be123c; font-weight:700;" id="sos-nearest-post">📍 最近標距柱：搜尋中...</div>
         <div style="display:flex; gap:8px; margin-top:10px;">
           <button class="btn-check" style="background:#be123c; margin-top:0; flex:2;" onclick="copySosMessage()">📋 複製求救座標短訊</button>
@@ -878,14 +922,43 @@
         </div>
       </div>
 
-      <!-- 日本清單頁 -->
+      <!-- 日本獨立子分頁清單 -->
       <div id="roster-page-jp" style="display:none;">
-        <div id="roster-body-jp" style="max-height:58dvh;overflow:auto;padding:4px;"></div>
+        <div class="jp-subtabs" id="jp-subtabs-bar">
+          <button class="jp-subtab-btn active" data-jptab="hyaku" onclick="switchJapanRosterSubtab('hyaku')">🔴 日本百名山 (100)</button>
+          <button class="jp-subtab-btn" data-jptab="nihyaku" onclick="switchJapanRosterSubtab('nihyaku')">🟠 日本二百名山 (100)</button>
+          <button class="jp-subtab-btn" data-jptab="sanbyaku" onclick="switchJapanRosterSubtab('sanbyaku')">🟡 日本三百名山 (101)</button>
+          <button class="jp-subtab-btn" data-jptab="shiro" onclick="switchJapanRosterSubtab('shiro')">🟣 日本の城 (100)</button>
+          <button class="jp-subtab-btn" data-jptab="onsen" onclick="switchJapanRosterSubtab('onsen')">🔵 温泉 (100)</button>
+        </div>
+        <div class="roster-controls">
+          <input type="text" id="jp-roster-search" placeholder="🔍 搜尋山名、城池、温泉或都道府縣..." class="filter-select" style="flex:1; min-width:140px;" oninput="renderJapanRoster()" />
+          <select id="jp-roster-status" class="filter-select" onchange="renderJapanRoster()">
+            <option value="all">全部狀態</option>
+            <option value="done">已到訪</option>
+            <option value="undone">未到訪</option>
+          </select>
+        </div>
+        <div style="max-height:48dvh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
+          <table class="roster-table">
+            <thead>
+              <tr>
+                <th>狀態</th>
+                <th>#</th>
+                <th>名稱</th>
+                <th>地區</th>
+                <th id="jp-col-height-hdr">標高</th>
+                <th>到訪日期</th>
+              </tr>
+            </thead>
+            <tbody id="roster-jp-tbody"></tbody>
+          </table>
+        </div>
       </div>
 
       <!-- 我的軌跡與 JSON 備份還原頁 -->
       <div id="roster-page-gpx" style="display:none;">
-        <div style="font-size:12px;color:#64748b;margin-bottom:8px;">匯入的 GPX 會出現在此，亦可隨時匯出或還原所有登頂日期與筆記備份。</div>
+        <div style="font-size:12px;color:#64748b;margin-bottom:8px;">匯入的 GPX 會出現在此，亦可隨時匯出或還原所有登頂日期與筆記備份（本機已啟用 IndexedDB 雙重防丟失保護）。</div>
         <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
           <label class="btn" style="flex:1;justify-content:center;">
             ＋ 匯入 GPX
@@ -997,7 +1070,7 @@
     })();
 
     /**
-     * 1. 全域資料與持久化狀態
+     * 1. 全域資料、IndexedDB 雙重備份防丟失機制
      */
     let HK100_DATA = [];
     let PEAKS_DATA = [];
@@ -1007,26 +1080,90 @@
     let SEASONAL_DATA = [];
     let JAPAN_PEAKS = [];
     let JAPAN_LAYERS = {};
+    const JP_ALLOWED_CATS = ["hyaku", "nihyaku", "sanbyaku", "shiro", "onsen"];
+
     let japanLayerVisibility = JSON.parse(localStorage.getItem('jp_layer_vis') || 'null') || {
-      hyaku: true, nihyaku: true, sanbyaku: true,
-      shiro: true, onsen: true, taki: true, yuho: true, rekishi: true
+      hyaku: true, nihyaku: true, sanbyaku: true, shiro: true, onsen: true
     };
-    if (japanLayerVisibility) delete japanLayerVisibility.toge;
+    Object.keys(japanLayerVisibility).forEach(k => {
+      if (!JP_ALLOWED_CATS.includes(k)) delete japanLayerVisibility[k];
+    });
 
     let appMode = localStorage.getItem('hk_atlas_mode') || 'hk';
+    let savedModeViewports = JSON.parse(localStorage.getItem('hk_atlas_viewports') || 'null') || {
+      hk: { center: [22.345, 114.145], zoom: 11 },
+      jp: { center: [36.5, 138.0], zoom: 5 }
+    };
 
     const STORAGE_KEY = "hk_hiking_atlas_v3";
-    let appState = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
-      climbDates: {},
-      peakMemos: {},
-      completedTrails: [],
-      completedChallenges: [],
-      gpxLogs: [],
-      customOverrides: {},
-      savedPlans: []
-    };
-    if (!appState.customOverrides) appState.customOverrides = {};
-    if (!Array.isArray(appState.savedPlans)) appState.savedPlans = [];
+    const IDB_NAME = "TrailJournalDB";
+    const IDB_STORE = "stateBackup";
+
+    function defaultAppState() {
+      return {
+        climbDates: {},
+        peakMemos: {},
+        completedTrails: [],
+        completedChallenges: [],
+        gpxLogs: [],
+        customOverrides: {},
+        savedPlans: []
+      };
+    }
+
+    let appState = (() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          return Object.assign(defaultAppState(), p);
+        }
+      } catch (_) {}
+      return defaultAppState();
+    })();
+
+    function openIdb() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject();
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = e => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        };
+        req.onsuccess = e => resolve(e.target.result);
+        req.onerror = () => reject();
+      });
+    }
+
+    async function mirrorStateToIdb(stateObj) {
+      try {
+        const db = await openIdb();
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(JSON.stringify(stateObj), STORAGE_KEY);
+      } catch (_) {}
+    }
+
+    async function tryRecoverFromIdbIfEmpty() {
+      const hasLocal = localStorage.getItem(STORAGE_KEY);
+      if (hasLocal) return;
+      try {
+        const db = await openIdb();
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(STORAGE_KEY);
+        req.onsuccess = () => {
+          if (req.result) {
+            const recovered = JSON.parse(req.result);
+            appState = Object.assign(defaultAppState(), recovered);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            applyCustomOverrides();
+            renderSavedPlansUI();
+            updateDashboard();
+            renderAllLayers();
+            renderVisibleGpxTracks();
+          }
+        };
+      } catch (_) {}
+    }
 
     function isPeakDone(id) {
       return Array.isArray(appState.climbDates[id]) && appState.climbDates[id].length > 0;
@@ -1038,6 +1175,7 @@
       } catch (err) {
         alert("⚠️ 儲存空間已滿（可能因匯入過多大型 GPX 軌跡），請在「名冊 → 軌跡/備份」刪除舊軌跡或匯出備份。");
       }
+      mirrorStateToIdb(appState);
       updateDashboard();
       renderAllLayers();
     }
@@ -1063,13 +1201,16 @@
     /**
      * 2. 初始化地圖、香港地政總署底圖及日本國土地理院底圖
      */
+    const initialVp = savedModeViewports[appMode] || { center: [22.345, 114.145], zoom: 11 };
     const map = L.map("map", {
-      center: [22.345, 114.145],
-      zoom: 11,
-      minZoom: 10,
+      center: initialVp.center,
+      zoom: initialVp.zoom,
+      minZoom: appMode === "jp" ? 4 : 10,
       maxZoom: 18,
       zoomControl: false
     });
+
+    const jpCanvasRenderer = L.canvas({ padding: 0.5 });
 
     const landsdTopoBase = L.tileLayer("https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png", {
       maxNativeZoom: 17, maxZoom: 18, attribution: "&copy; 香港地政總署"
@@ -1154,7 +1295,7 @@
     };
 
     /**
-     * 3. 真實拓撲山徑網格（懶載入 + 連通分量 comp_id 預檢 + 二元最小堆 A* 極速導航）
+     * 3. 真實拓撲山徑網格（背景預載 + 連通分量預檢 + 1.15x Weighted A* 極速導航）
      */
     let trailGraphNodes = [];
     let trailGraphAdj = [];
@@ -1336,10 +1477,11 @@
       const closed = new Uint8Array(n);
       const goalLat = trailGraphNodes[end.idx].lat;
       const goalLng = trailGraphNodes[end.idx].lng;
+      const HEURISTIC_WEIGHT = 1.15;
 
       gScore[start.idx] = 0;
 
-      const heapF = [getDistanceMeters(trailGraphNodes[start.idx].lat, trailGraphNodes[start.idx].lng, goalLat, goalLng)];
+      const heapF = [HEURISTIC_WEIGHT * getDistanceMeters(trailGraphNodes[start.idx].lat, trailGraphNodes[start.idx].lng, goalLat, goalLng)];
       const heapN = [start.idx];
 
       function heapPush(f, node) {
@@ -1396,7 +1538,7 @@
             gScore[v] = tentativeG;
             prev[v] = u;
             prevTrail[v] = edge.trailName || "";
-            const h = getDistanceMeters(trailGraphNodes[v].lat, trailGraphNodes[v].lng, goalLat, goalLng);
+            const h = HEURISTIC_WEIGHT * getDistanceMeters(trailGraphNodes[v].lat, trailGraphNodes[v].lng, goalLat, goalLng);
             heapPush(tentativeG + h, v);
           }
         }
@@ -1453,13 +1595,29 @@
     }
 
     async function loadDatabases() {
+      await tryRecoverFromIdbIfEmpty();
       HK100_DATA = await fetchFirstAvailable(["./hk100_peaks_v2_clean.json", "./hk100_peaks_v2.json", "./hk100_peaks.json"]);
       PEAKS_DATA = await fetchFirstAvailable(["./peaks_v2_clean.json", "./peaks_v2.json", "./peaks.json"]);
       TRAILS_4_DATA = await fetchFirstAvailable(["./trails_4_v3.json", "./trails_4_v2.json", "./trails_4.json"]);
       CHALLENGE_DATA = await fetchFirstAvailable(["./challenge_routes_v4.json", "./challenge_routes_v3.json", "./challenge_routes_v2.json", "./challenge_routes.json"]);
       SEASONAL_DATA = await fetchFirstAvailable(["./seasonal_spots.json"]);
       JAPAN_PEAKS = await fetchFirstAvailable(["./japan_300_peaks.json"]) || [];
-      JAPAN_LAYERS = await fetchFirstAvailable(["./japan_layers.json"]) || {};
+      const rawJpLayers = await fetchFirstAvailable(["./japan_layers.json"]) || {};
+      JAPAN_LAYERS = {};
+      JP_ALLOWED_CATS.forEach(lid => {
+        if (rawJpLayers[lid]) {
+          const items = (rawJpLayers[lid].items || []).map(it => {
+            if (lid === "shiro" || lid === "onsen") {
+              const copy = Object.assign({}, it);
+              delete copy.height;
+              return copy;
+            }
+            return it;
+          });
+          JAPAN_LAYERS[lid] = { label: rawJpLayers[lid].label, items };
+        }
+      });
+
       const rawPosts = await fetchFirstAvailable(["./distance_posts_clean.json", "./distance_posts.json"]);
 
       HK100_DATA.forEach(h => { h.region = cleanRegionLabel(h.region); });
@@ -1472,16 +1630,14 @@
         !String(p.trailName || "").includes("越野單車")
       );
 
+      buildOfflineTrailElevationIndex();
       applyCustomOverrides();
       renderSavedPlansUI();
       updateDashboard();
       renderAllLayers();
       renderVisibleGpxTracks();
-      if ("requestIdleCallback" in window) {
-        requestIdleCallback(() => ensureRoutingGraphReady(), { timeout: 2500 });
-      } else {
-        setTimeout(() => ensureRoutingGraphReady(), 1200);
-      }
+
+      setTimeout(() => ensureRoutingGraphReady(), 1200);
     }
 
     /**
@@ -1571,7 +1727,7 @@
     }
 
     /**
-     * 5. 渲染所有圖層（單一點擊事件，防止雙次觸發）
+     * 5. 渲染所有圖層
      */
     function addInteractivePolyline(coords, styleOpts, targetGroup, onClickFn) {
       if (!Array.isArray(coords) || coords.length < 2) return;
@@ -1761,6 +1917,11 @@
     map.on("moveend zoomend", () => {
       renderVisiblePosts();
       renderPlannerJunctionNodes();
+      try {
+        const c = map.getCenter();
+        savedModeViewports[appMode] = { center: [Number(c.lat.toFixed(5)), Number(c.lng.toFixed(5))], zoom: map.getZoom() };
+        localStorage.setItem("hk_atlas_viewports", JSON.stringify(savedModeViewports));
+      } catch (_) {}
     });
 
     map.on("click", (e) => {
@@ -1799,6 +1960,14 @@
 
     function toggleLayerPanel() { document.getElementById("layer-panel").classList.toggle("open"); }
 
+    function resetModeViewport() {
+      if (appMode === "jp") {
+        map.setView([36.5, 138.0], 5);
+      } else {
+        map.setView([22.345, 114.145], 11);
+      }
+    }
+
     const LAYER_TOGGLE_MAP = [
       ["toggle-hk100", layers.hk100],
       ["toggle-peaks", layers.peaks],
@@ -1827,8 +1996,7 @@
 
     function setAllLayers(state) {
       if (appMode === "jp") {
-        const lids = ["hyaku","nihyaku","sanbyaku","shiro","onsen","taki","yuho","rekishi"];
-        lids.forEach(lid => {
+        JP_ALLOWED_CATS.forEach(lid => {
           japanLayerVisibility[lid] = !!state;
           const el = document.getElementById("jp-toggle-" + lid);
           if (el) el.checked = !!state;
@@ -1845,7 +2013,7 @@
     }
 
     /**
-     * 6. 補給/廁所解析 + 最遲起步與飲水量（不含天氣 API）
+     * 6. 補給/廁所解析 + 最遲起步與飲水量
      */
     function splitSupplyToilet(raw) {
       const s = (raw || "").trim();
@@ -1924,12 +2092,12 @@
       document.querySelectorAll(".tab-item").forEach(el => el.classList.remove("active"));
       if (tab === "map") {
         document.getElementById("tab-map").classList.add("active");
-        closeRosterModal(); closeSosModal();
+        closeRosterModal(); closeSosModal(); closeQuickSearchModal();
       }
     }
 
     /**
-     * 8. 拓撲山徑連走規劃器
+     * 8. 拓撲山徑連走規劃器（含一鍵原路折返）
      */
     let plannerMode = false;
     let plannedPoints = [];
@@ -1962,6 +2130,16 @@
     function undoPlannerPoint() {
       if (!plannedPoints.length) return;
       plannedPoints.pop();
+      updatePlannerUI();
+      renderAllLayers();
+    }
+
+    function mirrorPlannerOutAndBack() {
+      if (plannedPoints.length < 2) {
+        return alert("請先選擇至少 2 個節點，再按「折返」生成原路往返路線！");
+      }
+      const returnLeg = plannedPoints.slice(0, -1).reverse().map(p => Object.assign({}, p));
+      plannedPoints.push(...returnLeg);
       updatePlannerUI();
       renderAllLayers();
     }
@@ -2157,6 +2335,7 @@
       const autoDiff = Number(Math.min(5.0, Math.max(1.5, 1.5 + estDistKm / 6 + elevGain / 450)).toFixed(1));
 
       activeItem = null;
+      document.getElementById("route-nearest-post-banner").style.display = "none";
       document.getElementById("custom-facility-editor").style.display = "none";
       document.getElementById("sheet-gpx-btn").style.display = "none";
       document.getElementById("sheet-title").textContent = `自訂連走：${startPk.name} ➔ ${endPk.name}`;
@@ -2356,7 +2535,7 @@
     }
 
     /**
-     * 9. 底部資訊抽屜詳情渲染
+     * 9. 底部資訊抽屜詳情渲染（含路線點擊處最近標距柱自動定位）
      */
     let activeItem = null;
     let hoverMarker = null;
@@ -2383,6 +2562,7 @@
       if (!pk) return;
       activeItem = { type: "peak", data: pk, isHk100 };
       try { if (selectedRouteLayer) selectedRouteLayer.clearLayers(); } catch (_) {}
+      document.getElementById("route-nearest-post-banner").style.display = "none";
       document.getElementById("custom-facility-editor").style.display = "none";
       document.getElementById("sheet-gpx-btn").style.display = "none";
       const isDone = isPeakDone(pk.id) || (pk.hk100Id && isPeakDone(pk.hk100Id));
@@ -2432,6 +2612,7 @@
     function openSeasonalSheet(sp) {
       activeItem = null;
       selectedRouteLayer.clearLayers();
+      document.getElementById("route-nearest-post-banner").style.display = "none";
       document.getElementById("custom-facility-editor").style.display = "none";
       document.getElementById("sheet-gpx-btn").style.display = "none";
       const isSun = sp.spotType === "sunrise_sunset";
@@ -2482,6 +2663,25 @@
       if (rt && Array.isArray(rt.coords) && rt.coords.length >= 2) {
         highlightSelectedRoute(rt.coords, clickLatLng);
       }
+
+      // 根據點擊位置查找最近遠足徑標距柱
+      const postBanner = document.getElementById("route-nearest-post-banner");
+      if (clickLatLng && POSTS_DATA.length) {
+        let bestPost = null, bestPostD = 650;
+        POSTS_DATA.forEach(pt => {
+          const d = getDistanceMeters(clickLatLng.lat, clickLatLng.lng, pt.lat, pt.lng);
+          if (d < bestPostD) { bestPostD = d; bestPost = pt; }
+        });
+        if (bestPost) {
+          postBanner.style.display = "block";
+          postBanner.textContent = `📍 距離點擊處最近標距柱：${bestPost.trailName} ${bestPost.id}（約 ${Math.round(bestPostD)} 米）`;
+        } else {
+          postBanner.style.display = "none";
+        }
+      } else {
+        postBanner.style.display = "none";
+      }
+
       const isDone = rType === "trail"
         ? appState.completedTrails.includes(rt.id)
         : appState.completedChallenges.includes(rt.id);
@@ -2579,7 +2779,7 @@
     }
 
     /**
-     * 10. 路線海拔圖（官方實測高程優先 + 真實 DEM 30m 地形高程查詢 + 局部地標插值）
+     * 10. 路線海拔圖（官方實測高程優先 + 真實 DEM 30m 地形高程查詢 + 全港既有軌跡高程查找網格）
      */
     const KNOWN_LANDMARKS_ELEV = [
       { lat: 22.4101, lng: 114.1246, h: 957 },
@@ -2628,11 +2828,47 @@
     ];
 
     const demElevationCache = new Map();
+    const offlineTrailElevGrid = new Map();
+
+    function buildOfflineTrailElevationIndex() {
+      offlineTrailElevGrid.clear();
+      const addSource = (list) => {
+        (list || []).forEach(rt => {
+          const coords = rt.coords || [];
+          const eles = rt.eles || [];
+          if (coords.length < 2 || eles.length !== coords.length) return;
+          for (let i = 0; i < coords.length; i += 2) {
+            const lat = coords[i][0], lng = coords[i][1], h = Number(eles[i]);
+            if (!isFinite(h) || h < 0) continue;
+            const key = `${Math.round(lat * 2000)},${Math.round(lng * 2000)}`; // ~55m grid
+            if (!offlineTrailElevGrid.has(key)) {
+              offlineTrailElevGrid.set(key, { lat, lng, h: Math.round(h) });
+            }
+          }
+        });
+      };
+      addSource(TRAILS_4_DATA);
+      addSource(CHALLENGE_DATA);
+    }
 
     function estimatePointElevation(lat, lng) {
       const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
       if (demElevationCache.has(cacheKey)) return demElevationCache.get(cacheKey);
 
+      // 1. 先查本地數萬個官方路線高程網格（~60m 內精準命中）
+      const gi = Math.round(lat * 2000), gj = Math.round(lng * 2000);
+      let bestGridH = null, bestGridD = 75;
+      for (let di = -1; di <= 1; di++) {
+        for (let dj = -1; dj <= 1; dj++) {
+          const cell = offlineTrailElevGrid.get(`${gi + di},${gj + dj}`);
+          if (!cell) continue;
+          const d = getDistanceMeters(lat, lng, cell.lat, cell.lng);
+          if (d < bestGridD) { bestGridD = d; bestGridH = cell.h; }
+        }
+      }
+      if (bestGridH !== null) return bestGridH;
+
+      // 2. 後備局部地標＋標高柱距離衰減插值
       let num = 0, den = 0;
       for (let i = 0; i < KNOWN_LANDMARKS_ELEV.length; i++) {
         const lm = KNOWN_LANDMARKS_ELEV[i];
@@ -2760,7 +2996,7 @@
 
       const badgeEl = document.getElementById("elev-source-badge");
       if (badgeEl) {
-        badgeEl.textContent = hasOfficialEles ? "官方實測高程" : "地形網格估算";
+        badgeEl.textContent = hasOfficialEles ? "官方實測高程" : "離線高程網格";
       }
 
       function paintProfile(eleArr) {
@@ -2960,9 +3196,111 @@
     }
 
     /**
-     * 12. 📍 實時定位、緊急求救座標與 360° 山峰雷達
+     * 12. 🔍 全域快速搜尋（香港＋日本一鍵直達）
+     */
+    function openQuickSearchModal() {
+      document.getElementById("quick-search-modal").classList.add("open");
+      const inp = document.getElementById("global-search-input");
+      if (inp) {
+        inp.focus();
+        runGlobalQuickSearch(inp.value);
+      }
+    }
+    function closeQuickSearchModal() {
+      document.getElementById("quick-search-modal").classList.remove("open");
+    }
+
+    function runGlobalQuickSearch(rawKw) {
+      const kw = (rawKw || "").trim().toLowerCase();
+      const box = document.getElementById("global-search-results");
+      if (!kw) {
+        box.innerHTML = `<div style="font-size:12px; color:#64748b; padding:8px;">輸入關鍵字即時搜尋香港百登、210 標高柱、遠足徑、經典路線及日本 501 個地點...</div>`;
+        return;
+      }
+
+      const hits = [];
+      HK100_DATA.forEach(pk => {
+        if ((pk.name || "").toLowerCase().includes(kw) || (pk.region || "").toLowerCase().includes(kw)) {
+          hits.push({ tag: "🇭🇰 香港百登", title: pk.name, sub: `${pk.height}m · ${pk.region}`, action: () => { ensureMode("hk"); openPeakDetail(pk, true); } });
+        }
+      });
+      PEAKS_DATA.forEach(pk => {
+        if (pk.hk100Id) return;
+        const hay = `${pk.name || ""} ${pk.enName || ""} ${pk.trig || ""}`.toLowerCase();
+        if (hay.includes(kw)) {
+          hits.push({ tag: "🇭🇰 標高柱", title: pk.name, sub: `${pk.height}m · #${pk.trig || ""}`, action: () => { ensureMode("hk"); openPeakDetail(pk, false); } });
+        }
+      });
+      CHALLENGE_DATA.forEach(ch => {
+        if ((ch.name || "").toLowerCase().includes(kw)) {
+          hits.push({ tag: "🔥 經典路線", title: ch.name, sub: `${ch.distKm} km · ↑${ch.elevGain || 0}m`, action: () => { ensureMode("hk"); openRouteSheet(ch, "challenge"); } });
+        }
+      });
+      TRAILS_4_DATA.forEach(tr => {
+        if (String(tr.id || "").startsWith("mb_")) return;
+        const tname = tr.section || tr.trailName || "";
+        if (tname.toLowerCase().includes(kw)) {
+          hits.push({ tag: "🥾 遠足徑/古道", title: tname, sub: `${tr.trailName || ""} · ${tr.distKm} km`, action: () => { ensureMode("hk"); openRouteSheet(tr, "trail"); } });
+        }
+      });
+      JP_ALLOWED_CATS.forEach(lid => {
+        const pack = JAPAN_LAYERS[lid];
+        if (!pack) return;
+        (pack.items || []).forEach(it => {
+          if ((it.name || "").toLowerCase().includes(kw) || (it.region || "").toLowerCase().includes(kw)) {
+            hits.push({
+              tag: `🇯🇵 ${pack.label}`,
+              title: it.name,
+              sub: `${it.region || ""}${it.height ? ` · ${it.height}m` : ""}`,
+              action: () => {
+                ensureMode("jp");
+                map.setView([it.lat, it.lng], 12);
+                openJapanPoiSheet(it);
+              }
+            });
+          }
+        });
+      });
+
+      if (!hits.length) {
+        box.innerHTML = `<div style="font-size:12px; color:#64748b; padding:8px;">找不到符合「${escapeHtml(rawKw)}」的項目。</div>`;
+        return;
+      }
+
+      window._quickSearchActions = hits.slice(0, 40).map(h => h.action);
+      box.innerHTML = hits.slice(0, 40).map((h, i) => `
+        <div class="radar-item" onclick="closeQuickSearchModal(); window._quickSearchActions[${i}]();">
+          <div>
+            <span style="font-size:10.5px; font-weight:800; color:#0284c7;">${h.tag}</span>
+            <div style="font-weight:800; font-size:13px;">${escapeHtml(h.title)}</div>
+          </div>
+          <div style="font-size:11px; color:#64748b; text-align:right;">${escapeHtml(h.sub)}</div>
+        </div>
+      `).join("");
+    }
+
+    function ensureMode(targetMode) {
+      if (appMode !== targetMode) {
+        appMode = targetMode;
+        localStorage.setItem("hk_atlas_mode", targetMode);
+        applyAppMode();
+      }
+    }
+
+    /**
+     * 13. 📍 實時定位、緊急求救座標（含 DMS 度分秒、GPS 誤差精準度及 5km 山峰雷達，無撥號按鈕）
      */
     let lastKnownPos = null;
+
+    function formatDms(deg, isLat) {
+      const dir = isLat ? (deg >= 0 ? "N" : "S") : (deg >= 0 ? "E" : "W");
+      const abs = Math.abs(deg);
+      const d = Math.floor(abs);
+      const minFloat = (abs - d) * 60;
+      const m = Math.floor(minFloat);
+      const s = ((minFloat - m) * 60).toFixed(1);
+      return `${d}°${String(m).padStart(2, "0")}'${String(s).padStart(4, "0")}"${dir}`;
+    }
 
     function getBearingLabel(lat1, lon1, lat2, lon2) {
       const rad = Math.PI / 180;
@@ -2981,16 +3319,21 @@
         return;
       }
       navigator.geolocation.getCurrentPosition(pos => {
-        const { latitude, longitude, altitude } = pos.coords;
-        lastKnownPos = { lat: latitude, lng: longitude, alt: altitude };
+        const { latitude, longitude, altitude, accuracy } = pos.coords;
+        lastKnownPos = { lat: latitude, lng: longitude, alt: altitude, acc: accuracy };
 
         layers.userLoc.clearLayers();
+        if (accuracy && accuracy < 500) {
+          L.circle([latitude, longitude], { radius: accuracy, color: "#3b82f6", fillColor: "#3b82f6", fillOpacity: 0.12, weight: 1 }).addTo(layers.userLoc);
+        }
         L.circleMarker([latitude, longitude], { radius: 8, color: "#fff", fillColor: "#2563eb", fillOpacity: 1, weight: 2.5 })
           .bindPopup(`📍 你的目前位置${altitude ? `<br>海拔約 ${Math.round(altitude)} m` : ""}`)
           .addTo(layers.userLoc);
         map.flyTo([latitude, longitude], Math.max(map.getZoom(), 14));
 
+        document.getElementById("sos-accuracy-text").textContent = accuracy ? `精準度 ±${Math.round(accuracy)} 米` : "GPS 已鎖定";
         document.getElementById("sos-coords-text").textContent = `${latitude.toFixed(5)}°N, ${longitude.toFixed(5)}°E`;
+        document.getElementById("sos-dms-text").textContent = `${formatDms(latitude, true)}  ${formatDms(longitude, false)}`;
 
         let nearestPost = null, minPostDist = 800;
         POSTS_DATA.forEach(pt => {
@@ -3010,7 +3353,7 @@
 
         document.getElementById("nearby-peaks-radar").innerHTML = nearby.length
           ? nearby.map(p => `
-              <div class="radar-item" onclick="closeSosModal(); openPeakDetail(HK100_DATA.find(x=>x.id==='${p.id}'), true);">
+              <div class="radar-item" onclick="closeSosModal(); ensureMode('hk'); openPeakDetail(HK100_DATA.find(x=>x.id==='${p.id}'), true);">
                 <div><strong>${p.name}</strong> (${p.height}m)</div>
                 <div style="color:#0284c7; font-weight:700;">${p.bearing} · ${(p.distM / 1000).toFixed(2)} km</div>
               </div>
@@ -3018,6 +3361,7 @@
           : `<div style="font-size:12px; color:#64748b; padding:8px;">方圓 5 公里內暫無香港百登山峰。</div>`;
       }, () => {
         document.getElementById("sos-coords-text").textContent = "無法取得定位，請開啟 GPS 權限";
+        document.getElementById("sos-accuracy-text").textContent = "定位失敗";
       }, { enableHighAccuracy: true });
     }
 
@@ -3026,7 +3370,8 @@
     function copySosMessage() {
       if (!lastKnownPos) return alert("尚未取得 GPS 座標，請稍候再試。");
       const postTxt = document.getElementById("sos-nearest-post").textContent;
-      const msg = `【香港山野緊急求助定位】\nGPS座標：${lastKnownPos.lat.toFixed(5)}, ${lastKnownPos.lng.toFixed(5)}\n${postTxt}\nGoogle地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng}`;
+      const dmsTxt = document.getElementById("sos-dms-text").textContent;
+      const msg = `【山野緊急求助定位】\n十進制座標：${lastKnownPos.lat.toFixed(5)}, ${lastKnownPos.lng.toFixed(5)}\n度分秒座標：${dmsTxt}\n${postTxt}\nGoogle地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng}`;
       navigator.clipboard.writeText(msg).then(() => alert("✅ 已複製緊急求助座標短訊！可直接貼上發送給同行親友或救援中心。"));
     }
 
@@ -3036,9 +3381,10 @@
     }
 
     /**
-     * 13. 名冊總表（香港百登 / 標高柱 / 日本 / 經典路線 / 遠足古道 / 軌跡與備份）
+     * 14. 名冊總表（香港百登 / 標高柱 / 日本獨立 5 子分頁 / 經典路線 / 遠足古道 / 軌跡與備份）
      */
     let currentRosterTab = "hk100";
+    let currentJapanSubtab = "hyaku";
 
     function openRosterModal() {
       try {
@@ -3050,48 +3396,63 @@
     }
     function closeRosterModal() { document.getElementById("roster-modal").classList.remove("open"); }
 
+    function switchJapanRosterSubtab(subtab) {
+      currentJapanSubtab = subtab;
+      document.querySelectorAll("#jp-subtabs-bar .jp-subtab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.jptab === subtab);
+      });
+      const heightHdr = document.getElementById("jp-col-height-hdr");
+      if (heightHdr) {
+        heightHdr.textContent = (subtab === "shiro" || subtab === "onsen") ? "分類" : "標高";
+      }
+      renderJapanRoster();
+    }
+
     function renderJapanRoster() {
-      const host = document.getElementById("roster-body-jp");
-      if (!host) return;
-      const data = JAPAN_LAYERS || {};
-      const order = ["hyaku", "nihyaku", "sanbyaku", "shiro", "onsen", "taki", "yuho", "rekishi"];
-      let html = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">`;
-      order.forEach(lid => {
-        if (!data[lid]) return;
-        html += `<button class="btn" style="padding:5px 8px;font-size:12px;" onclick="document.getElementById('jp-roster-${lid}').scrollIntoView({behavior:'smooth'})">${data[lid].label} (${data[lid].items.length})</button>`;
+      const tbody = document.getElementById("roster-jp-tbody");
+      if (!tbody) return;
+      const pack = (JAPAN_LAYERS || {})[currentJapanSubtab];
+      if (!pack || !Array.isArray(pack.items)) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px;">暫無資料</td></tr>`;
+        return;
+      }
+      const kw = (document.getElementById("jp-roster-search")?.value || "").trim().toLowerCase();
+      const st = document.getElementById("jp-roster-status")?.value || "all";
+      const isPeakCat = ["hyaku", "nihyaku", "sanbyaku"].includes(currentJapanSubtab);
+
+      const list = pack.items.filter(pk => {
+        const done = isPeakDone(pk.id);
+        if (kw && !`${pk.name || ""} ${pk.region || ""}`.toLowerCase().includes(kw)) return false;
+        if (st === "done" && !done) return false;
+        if (st === "undone" && done) return false;
+        return true;
       });
-      html += `</div>`;
-      order.forEach(lid => {
-        const pack = data[lid];
-        if (!pack) return;
-        html += `<h4 id="jp-roster-${lid}" style="font-size:13px;margin:12px 0 6px;">${pack.label}</h4>`;
-        html += `<table class="roster-table" style="width:100%;font-size:12px;"><thead><tr><th>#</th><th>名稱</th><th>標高</th><th>狀態</th></tr></thead><tbody>`;
-        pack.items.forEach(pk => {
-          const done = isPeakDone(pk.id);
-          html += `<tr style="cursor:pointer;" data-jp-id="${pk.id}" class="jp-roster-row"><td>${pk.no}</td><td>${escapeHtml(pk.name)}</td><td>${pk.height || "—"}</td><td>${done ? "✅" : "—"}</td></tr>`;
-        });
-        html += `</tbody></table>`;
-      });
-      host.innerHTML = html;
-      host.querySelectorAll(".jp-roster-row").forEach(tr => {
-        tr.addEventListener("click", () => {
-          const id = tr.getAttribute("data-jp-id");
-          let found = null;
-          Object.values(JAPAN_LAYERS || {}).forEach(pack => {
-            (pack.items || []).forEach(it => { if (it.id === id) found = it; });
-          });
-          if (found) {
-            closeRosterModal();
-            if (appMode !== "jp") {
-              appMode = "jp";
-              localStorage.setItem("hk_atlas_mode", "jp");
-              applyAppMode();
-            }
-            map.setView([found.lat, found.lng], 12);
-            openJapanPoiSheet(found);
-          }
-        });
-      });
+
+      tbody.innerHTML = list.map(pk => {
+        const dates = appState.climbDates[pk.id] || [];
+        const done = dates.length > 0;
+        const col5 = isPeakCat ? (pk.height ? `${pk.height} m` : "—") : (pack.label || "—");
+        return `
+          <tr class="roster-row" onclick="jumpToJapanItem('${currentJapanSubtab}', '${pk.id}')">
+            <td>${done ? "✅" : "⬜"}</td>
+            <td style="font-size:11px; color:#64748b;">${pk.no}</td>
+            <td><strong>${escapeHtml(pk.name)}</strong></td>
+            <td style="font-size:11px; color:#475569;">${escapeHtml(pk.region || "—")}</td>
+            <td style="font-size:11.5px;">${col5}</td>
+            <td style="font-size:11px; color:#059669; font-weight:700;">${dates[0] || "--"}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function jumpToJapanItem(lid, id) {
+      const pack = (JAPAN_LAYERS || {})[lid];
+      const found = pack && (pack.items || []).find(it => it.id === id);
+      if (!found) return;
+      closeRosterModal();
+      ensureMode("jp");
+      map.setView([found.lat, found.lng], 12);
+      openJapanPoiSheet(found);
     }
 
     function escapeHtml(s) {
@@ -3110,7 +3471,7 @@
       const titles = {
         hk100: "📋 香港百登（100座）",
         trig: "📐 全港標高柱（210座）",
-        jp: "🇯🇵 日本名山與名勝清單",
+        jp: "🇯🇵 日本名山・百名城・名湯清單",
         challenge: "🔥 經典挑戰路線",
         trail: "🥾 遠足徑與歷史古道",
         gpx: "📁 我的軌跡與資料備份"
@@ -3123,7 +3484,7 @@
         else if (tab === "challenge") renderChallengeRoster();
         else if (tab === "trail") renderTrailRoster();
         else if (tab === "gpx") renderGpxRoster();
-        else if (tab === "jp") renderJapanRoster();
+        else if (tab === "jp") switchJapanRosterSubtab(currentJapanSubtab);
       } catch (err) {}
     }
 
@@ -3148,7 +3509,7 @@
         const dates = appState.climbDates[pk.id] || (pk.hk100Id ? appState.climbDates[pk.hk100Id] : []) || [];
         const done = dates.length > 0;
         return `
-          <tr class="roster-row" onclick="closeRosterModal(); openPeakDetail(PEAKS_DATA.find(x=>x.id==='${pk.id}'), false);">
+          <tr class="roster-row" onclick="closeRosterModal(); ensureMode('hk'); openPeakDetail(PEAKS_DATA.find(x=>x.id==='${pk.id}'), false);">
             <td>${done ? "✅" : "⬜"}</td>
             <td><strong>${pk.name}</strong>${pk.enName ? `<div style="font-size:10px;color:#475569;">${pk.enName}</div>` : ""}</td>
             <td>${pk.height} m</td>
@@ -3263,7 +3624,7 @@
       document.getElementById("roster-challenge-tbody").innerHTML = list.map(ch => {
         const done = appState.completedChallenges.includes(ch.id);
         return `
-          <tr class="roster-row" onclick="closeRosterModal(); openRouteSheet(CHALLENGE_DATA.find(x=>x.id==='${ch.id}'), 'challenge');">
+          <tr class="roster-row" onclick="closeRosterModal(); ensureMode('hk'); openRouteSheet(CHALLENGE_DATA.find(x=>x.id==='${ch.id}'), 'challenge');">
             <td>${done ? "✅" : "⬜"}</td>
             <td><strong>${ch.name}</strong></td>
             <td>${ch.distKm} km</td>
@@ -3300,7 +3661,7 @@
         const done = appState.completedTrails.includes(tr.id);
         const estH = tr.estHours !== undefined ? tr.estHours : Number((tr.distKm / 3.2).toFixed(2));
         return `
-          <tr class="roster-row" onclick="closeRosterModal(); openRouteSheet(TRAILS_4_DATA.find(x=>x.id==='${tr.id}'), 'trail');">
+          <tr class="roster-row" onclick="closeRosterModal(); ensureMode('hk'); openRouteSheet(TRAILS_4_DATA.find(x=>x.id==='${tr.id}'), 'trail');">
             <td>${done ? "✅" : "⬜"}</td>
             <td><strong>${tr.section || tr.trailName}</strong><div style="font-size:10px;color:#64748b;">${tr.trailName || ""}</div></td>
             <td>${tr.distKm} km</td>
@@ -3315,11 +3676,12 @@
       const pk = HK100_DATA.find(p => p.id === id);
       if (!pk) return;
       closeRosterModal();
+      ensureMode("hk");
       openPeakDetail(pk, true);
     }
 
     /**
-     * 14. GPX 匯入解析
+     * 15. GPX 匯入解析
      */
     document.querySelectorAll(".gpx-file-input").forEach(inputEl => {
       inputEl.addEventListener("change", function(e) {
@@ -3420,7 +3782,7 @@
     });
 
     /**
-     * 15. 基礎計算與 JSON 備份還原
+     * 16. 基礎天文日落計算與 JSON 備份還原
      */
     function getSunsetTime(lat, lng) {
       const now = new Date();
@@ -3446,14 +3808,22 @@
       document.getElementById("top-count").textContent = doneTrig;
       document.getElementById("top-total").textContent = PEAKS_DATA.length;
       document.getElementById("top-progress").style.width = `${(done100 / 100) * 100}%`;
+
+      const sunsetPill = document.getElementById("top-sunset-pill");
+      if (sunsetPill) {
+        sunsetPill.textContent = `🌇 日落 ${getSunsetTime(22.345, 114.145)}`;
+      }
     }
 
     function exportBackup() {
+      const done100 = HK100_DATA.filter(p => isPeakDone(p.id)).length;
+      const doneJp = Object.keys(appState.climbDates || {}).filter(k => k.startsWith("jp_") && isPeakDone(k)).length;
+      const ymd = new Date().toISOString().slice(0, 10);
       const blob = new Blob([JSON.stringify(appState, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `hk100-atlas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `TrailJournal_HK100-${done100}_JP-${doneJp}_${ymd}.json`;
       a.click();
       URL.revokeObjectURL(url);
     }
@@ -3465,15 +3835,7 @@
       reader.onload = function(evt) {
         try {
           const parsed = JSON.parse(evt.target.result);
-          appState = {
-            climbDates: parsed.climbDates || {},
-            peakMemos: parsed.peakMemos || {},
-            completedTrails: parsed.completedTrails || [],
-            completedChallenges: parsed.completedChallenges || [],
-            gpxLogs: parsed.gpxLogs || [],
-            customOverrides: parsed.customOverrides || {},
-            savedPlans: parsed.savedPlans || []
-          };
+          appState = Object.assign(defaultAppState(), parsed);
           applyCustomOverrides();
           saveState();
           renderSavedPlansUI();
@@ -3492,7 +3854,7 @@
     }
 
     /**
-     * 16. 香港／日本模式切換
+     * 17. 香港／日本模式切換（記憶各自視角）
      */
     function toggleAppMode() {
       appMode = appMode === "hk" ? "jp" : "hk";
@@ -3542,6 +3904,9 @@
       const plannerBtn = document.getElementById("planner-toggle-btn-desk");
       if (plannerBtn) plannerBtn.style.display = isJp ? "none" : "";
 
+      const sunsetPill = document.getElementById("top-sunset-pill");
+      if (sunsetPill) sunsetPill.style.display = isJp ? "none" : "";
+
       try {
         if (isJp) { map.setMinZoom(4); map.setMaxZoom(18); }
         else { map.setMinZoom(10); map.setMaxZoom(18); }
@@ -3566,13 +3931,8 @@
         });
         try { selectedRouteLayer && selectedRouteLayer.clearLayers(); } catch (_) {}
         renderJapanLayers();
-        try {
-          if (JAPAN_PEAKS && JAPAN_PEAKS.length) {
-            map.fitBounds(L.latLngBounds(JAPAN_PEAKS.map(p => [p.lat, p.lng])).pad(0.08));
-          } else {
-            map.setView([36.5, 138.0], 5);
-          }
-        } catch (_) { try { map.setView([36.5, 138.0], 5); } catch (__) {} }
+        const vp = savedModeViewports.jp || { center: [36.5, 138.0], zoom: 5 };
+        try { map.setView(vp.center, vp.zoom); } catch (_) {}
       } else {
         clearJapanLayersFromMap();
         try {
@@ -3580,9 +3940,8 @@
           syncLayers();
           renderVisibleGpxTracks();
         } catch (e) {}
-        try {
-          map.setView([22.35, 114.15], 11);
-        } catch (_) {}
+        const vp = savedModeViewports.hk || { center: [22.345, 114.145], zoom: 11 };
+        try { map.setView(vp.center, vp.zoom); } catch (_) {}
       }
       try { updateDashboard(); } catch (_) {}
     }
@@ -3592,66 +3951,68 @@
       nihyaku: { color: "#ea580c", radius: 6 },
       sanbyaku: { color: "#ca8a04", radius: 5 },
       shiro: { color: "#7c3aed", radius: 5 },
-      onsen: { color: "#0891b2", radius: 5 },
-      taki: { color: "#2563eb", radius: 5 },
-      yuho: { color: "#db2777", radius: 5 },
-      rekishi: { color: "#78716c", radius: 4 }
+      onsen: { color: "#0891b2", radius: 5 }
     };
-    const JP_LAYER_ORDER = ["hyaku", "nihyaku", "sanbyaku", "shiro", "onsen", "taki", "yuho", "rekishi"];
 
     function clearJapanLayersFromMap() {
-      JP_LAYER_ORDER.forEach(lid => {
+      JP_ALLOWED_CATS.forEach(lid => {
         const key = "jp_" + lid;
         if (layers[key] && map.hasLayer(layers[key])) map.removeLayer(layers[key]);
         if (layers[key]) layers[key].clearLayers();
       });
     }
 
+    function createJpCircleMarker(pk, lid) {
+      const st = JP_LAYER_STYLE[lid] || { color: "#64748b", radius: 5 };
+      const done = isPeakDone(pk.id);
+      const isPeakCat = ["hyaku", "nihyaku", "sanbyaku"].includes(lid);
+      const m = L.circleMarker([pk.lat, pk.lng], {
+        renderer: jpCanvasRenderer,
+        radius: done ? st.radius + 1.5 : st.radius,
+        color: "#ffffff",
+        weight: 1.5,
+        fillColor: done ? "#16a34a" : st.color,
+        fillOpacity: 0.92,
+        opacity: 1,
+        interactive: true,
+        bubblingMouseEvents: false
+      });
+      const tip = (isPeakCat && pk.height)
+        ? `${pk.no}. ${pk.name}（${pk.height}m）`
+        : `${pk.no}. ${pk.name}`;
+      m.bindTooltip(tip, { direction: "top", opacity: 0.95 });
+      m.on("click", function(e) {
+        if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+        openJapanPoiSheet(pk);
+      });
+      return m;
+    }
+
     function renderJapanLayers() {
       clearJapanLayersFromMap();
       if (appMode !== "jp") return;
       const data = JAPAN_LAYERS || {};
-      JP_LAYER_ORDER.forEach(lid => {
+      JP_ALLOWED_CATS.forEach(lid => {
         const el = document.getElementById("jp-toggle-" + lid);
         if (el) el.checked = !!japanLayerVisibility[lid];
       });
-      JP_LAYER_ORDER.forEach(lid => {
+      JP_ALLOWED_CATS.forEach(lid => {
         if (!japanLayerVisibility[lid]) return;
         const pack = data[lid];
         if (!pack || !pack.items || !pack.items.length) return;
         const key = "jp_" + lid;
         if (!layers[key]) layers[key] = L.layerGroup();
         layers[key].clearLayers();
-        const st = JP_LAYER_STYLE[lid] || { color: "#64748b", radius: 5 };
         pack.items.forEach(pk => {
           if (!pk || pk.lat == null || pk.lng == null) return;
-          const done = typeof isPeakDone === "function" && isPeakDone(pk.id);
-          const m = L.circleMarker([pk.lat, pk.lng], {
-            radius: done ? st.radius + 1.5 : st.radius,
-            color: "#ffffff",
-            weight: 1.5,
-            fillColor: done ? "#16a34a" : st.color,
-            fillOpacity: 0.92,
-            opacity: 1,
-            interactive: true,
-            bubblingMouseEvents: false
-          });
-          const tip = pk.height
-            ? `${pk.no}. ${pk.name}（${pk.height}m）`
-            : `${pk.no}. ${pk.name}`;
-          m.bindTooltip(tip, { direction: "top", opacity: 0.95, sticky: true });
-          m.on("click", function(e) {
-            if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
-            openJapanPoiSheet(pk);
-          });
-          m.addTo(layers[key]);
+          createJpCircleMarker(pk, lid).addTo(layers[key]);
         });
         layers[key].addTo(map);
       });
     }
 
     function toggleJapanLayer(lid, checked) {
-      if (lid === "toge") return;
+      if (!JP_ALLOWED_CATS.includes(lid)) return;
       japanLayerVisibility[lid] = !!checked;
       localStorage.setItem("jp_layer_vis", JSON.stringify(japanLayerVisibility));
       const key = "jp_" + lid;
@@ -3665,22 +4026,9 @@
       if (!pack || !pack.items) return;
       if (!layers[key]) layers[key] = L.layerGroup();
       layers[key].clearLayers();
-      const st = JP_LAYER_STYLE[lid] || { color: "#64748b", radius: 5 };
       pack.items.forEach(pk => {
         if (!pk || pk.lat == null || pk.lng == null) return;
-        const done = typeof isPeakDone === "function" && isPeakDone(pk.id);
-        const m = L.circleMarker([pk.lat, pk.lng], {
-          radius: done ? st.radius + 1.5 : st.radius,
-          color: "#ffffff", weight: 1.5,
-          fillColor: done ? "#16a34a" : st.color,
-          fillOpacity: 0.92, interactive: true, bubblingMouseEvents: false
-        });
-        m.bindTooltip(pk.height ? `${pk.no}. ${pk.name}（${pk.height}m）` : `${pk.no}. ${pk.name}`, { direction: "top", opacity: 0.95 });
-        m.on("click", function(e) {
-          if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
-          openJapanPoiSheet(pk);
-        });
-        m.addTo(layers[key]);
+        createJpCircleMarker(pk, lid).addTo(layers[key]);
       });
       layers[key].addTo(map);
     }
@@ -3689,17 +4037,20 @@
       if (!pk) return;
       activeItem = { type: "japan", data: pk };
       try { if (selectedRouteLayer) selectedRouteLayer.clearLayers(); } catch (_) {}
-      ["custom-facility-editor", "sheet-gpx-btn", "elev-profile-box", "smart-advice-box", "personal-log-box"].forEach(id => {
+      ["route-nearest-post-banner", "custom-facility-editor", "sheet-gpx-btn", "elev-profile-box", "smart-advice-box", "personal-log-box"].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.style.display = "none";
       });
 
       const dates = (appState.climbDates && appState.climbDates[pk.id]) || [];
       const done = dates.length > 0;
+      const isPeakCat = ["hyaku", "nihyaku", "sanbyaku"].includes(pk.list);
+      const validHeight = isPeakCat && pk.height;
+
       document.getElementById("sheet-title").textContent = pk.name || "日本地點";
       const badge = document.getElementById("sheet-badge");
       if (badge) { badge.textContent = pk.listLabel || "日本"; badge.className = "peak-badge hk100"; }
-      document.getElementById("sheet-subtitle").textContent = [pk.region, pk.height ? (pk.height + " m") : ""].filter(Boolean).join(" · ");
+      document.getElementById("sheet-subtitle").textContent = [pk.region, validHeight ? (pk.height + " m") : ""].filter(Boolean).join(" · ");
 
       const grid = document.getElementById("meta-grid-container");
       grid.className = "meta-grid";
@@ -3707,12 +4058,12 @@
         const el = document.getElementById(id);
         if (el) el.style.display = "block";
       });
-      document.getElementById("meta-1-label").textContent = pk.height ? "標高" : "編號";
-      document.getElementById("meta-1-val").textContent = pk.height ? (pk.height + " m") : String(pk.no || "");
+      document.getElementById("meta-1-label").textContent = validHeight ? "標高" : "地區";
+      document.getElementById("meta-1-val").textContent = validHeight ? (pk.height + " m") : (pk.region || "日本");
       document.getElementById("meta-2-label").textContent = "分類";
       document.getElementById("meta-2-val").textContent = pk.listLabel || "";
       document.getElementById("meta-3-label").textContent = "編號";
-      document.getElementById("meta-3-val").textContent = String(pk.no || "");
+      document.getElementById("meta-3-val").textContent = `No.${pk.no || ""}`;
       document.getElementById("meta-4-label").textContent = "狀態";
       document.getElementById("meta-4-val").textContent = done ? "已到訪" : "未到訪";
 
