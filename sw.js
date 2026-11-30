@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hk-trail-atlas-offline-v13';
+const CACHE_NAME = 'hk-trail-atlas-offline-v15';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -10,7 +10,11 @@ const CORE_ASSETS = [
   './distance_posts_clean.json',
   './osm_routing_graph.json',
   './japan_300_peaks.json',
-  './japan_layers.json'
+  './japan_layers.json',
+  './icon-512.png',
+  './icon-192.png',
+  './apple-touch-icon.png',
+  './brand-icon.png'
 ];
 
 self.addEventListener('install', event => {
@@ -34,8 +38,10 @@ self.addEventListener('fetch', event => {
     url.includes('geodata.gov.hk') ||
     url.includes('arcgisonline.com') ||
     url.includes('unpkg.com') ||
+    url.includes('cyberjapandata.gsi.go.jp') ||
     url.endsWith('.json') ||
-    url.endsWith('.html')
+    url.endsWith('.html') ||
+    url.endsWith('.png')
   ) {
     event.respondWith(
       caches.match(event.request).then(cached => {

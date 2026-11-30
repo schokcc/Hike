@@ -10,10 +10,12 @@
   <meta name="theme-color" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#f1f5f9" />
-  <!-- CACHE_BUST:v13 -->
+  <!-- CACHE_BUST:v15 -->
   <title>山遊誌 Trail Journal · 香港・日本名山紀錄</title>
 
-  <link id="apple-touch-icon" rel="apple-touch-icon" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
   <link id="pwa-manifest" rel="manifest" />
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -146,7 +148,11 @@
     }
 
     .brand-header-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .brand-title { font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .brand-title { font-size: 13.5px; font-weight: 800; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+    .brand-logo {
+      width: 22px; height: 22px; border-radius: 6px; object-fit: cover;
+      flex-shrink: 0; box-shadow: 0 0 0 1px rgba(15,23,42,0.08);
+    }
     .sunset-pill {
       font-size: 10.5px; font-weight: 700; color: #b45309; background: #fffbeb;
       border: 1px solid #fde68a; padding: 1px 6px; border-radius: 99px; white-space: nowrap;
@@ -461,6 +467,7 @@
 
       .brand-card { max-width: calc(100vw - 196px); padding: 6px 9px; }
       .brand-title { font-size: 12.5px; }
+      .brand-logo { width: 20px; height: 20px; border-radius: 5px; }
       .sunset-pill { font-size: 9.5px; padding: 1px 5px; }
       .progress-mini { font-size: 10px; }
       .top-right-btns .btn { padding: 8px 8px; font-size: 11.5px; }
@@ -503,7 +510,7 @@
   <div class="top-bar">
     <div class="brand-card" style="padding:8px 12px;">
       <div class="brand-header-row">
-        <div class="brand-title">🏔️ 山遊誌</div>
+        <div class="brand-title"><img src="./brand-icon.png" alt="" class="brand-logo" width="22" height="22" /> 山遊誌</div>
       </div>
     </div>
 
@@ -1148,78 +1155,31 @@
 
   <script>
     /**
-     * 0. 512x512 水墨書法「山」字圖示
+     * 0. App 圖示與 PWA manifest（自訂封面圖）
      */
-    (function generateInkMountainIcon() {
-      const canvas = document.createElement("canvas");
-      canvas.width = 512;
-      canvas.height = 512;
-      const ctx = canvas.getContext("2d");
-
-      // 柔和晨曦暖底＋深墨「山」字輪廓與山脊線條
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, 512);
-      bgGrad.addColorStop(0, "#0f172a");
-      bgGrad.addColorStop(1, "#1e293b");
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, 512, 512);
-
-      // 背後柔和山峰剪影層
-      ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
-      ctx.beginPath();
-      ctx.moveTo(30, 410);
-      ctx.lineTo(155, 220);
-      ctx.lineTo(256, 315);
-      ctx.lineTo(365, 185);
-      ctx.lineTo(482, 410);
-      ctx.closePath();
-      ctx.fill();
-
-      // 俐落現代「山」字主結構（中峰最高、左右兩峰＋底部橫樑）
-      ctx.strokeStyle = "#ffffff";
-      ctx.lineWidth = 34;
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-
-      // 中央主峰豎筆
-      ctx.beginPath();
-      ctx.moveTo(256, 112);
-      ctx.lineTo(256, 388);
-      ctx.stroke();
-
-      // 左側山峰豎筆
-      ctx.beginPath();
-      ctx.moveTo(126, 206);
-      ctx.lineTo(126, 388);
-      ctx.stroke();
-
-      // 右側山峰豎筆
-      ctx.beginPath();
-      ctx.moveTo(386, 206);
-      ctx.lineTo(386, 388);
-      ctx.stroke();
-
-      // 底部山腳橫樑（翡翠綠點綴）
-      ctx.strokeStyle = "#34d399";
-      ctx.lineWidth = 34;
-      ctx.beginPath();
-      ctx.moveTo(126, 388);
-      ctx.lineTo(386, 388);
-      ctx.stroke();
-
-      const dataUrl = canvas.toDataURL("image/png");
-      document.getElementById("apple-touch-icon").href = dataUrl;
+    (function setupPwaIcons() {
+      const icon512 = "./icon-512.png";
+      const icon192 = "./icon-192.png";
+      const apple = document.querySelector('link[rel="apple-touch-icon"]');
+      if (apple) apple.href = "./apple-touch-icon.png";
 
       const manifest = {
         name: "山遊誌 Trail Journal",
         short_name: "山遊誌",
+        description: "香港・日本名山紀錄與行山規劃",
         start_url: "./index.html",
         display: "standalone",
-        background_color: "#f1f5f9",
+        background_color: "#0f2f24",
         theme_color: "#f1f5f9",
-        icons: [{ src: dataUrl, sizes: "512x512", type: "image/png" }]
+        icons: [
+          { src: icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: icon512, sizes: "512x512", type: "image/png", purpose: "maskable" }
+        ]
       };
       const mBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
-      document.getElementById("pwa-manifest").href = URL.createObjectURL(mBlob);
+      const man = document.getElementById("pwa-manifest");
+      if (man) man.href = URL.createObjectURL(mBlob);
     })();
 
     /**
