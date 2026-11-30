@@ -112,6 +112,12 @@
     html.pwa-standalone, html.pwa-standalone body {
       background: #f1f5f9 !important;
     }
+    html.pwa-standalone body {
+      padding-top: env(safe-area-inset-top, 0px) !important;
+    }
+    html.pwa-standalone #map {
+      height: calc(100% - env(safe-area-inset-top, 0px)) !important;
+    }
     html.pwa-standalone #status-bar-fill {
       display: block !important;
       height: env(safe-area-inset-top, 0px) !important;
@@ -119,7 +125,7 @@
       background: #f1f5f9 !important;
     }
     html.pwa-standalone .top-bar {
-      top: calc(env(safe-area-inset-top, 0px) + 8px) !important;
+      top: 8px !important;
     }
     html.pwa-standalone .brand-card,
     html.pwa-standalone .layer-panel,
