@@ -1261,7 +1261,8 @@
 
     let appMode = localStorage.getItem('hk_atlas_mode') || 'hk';
     const HK_DEFAULT_VP = { center: [22.3529, 114.1869], zoom: 12 }; // 獅子山附近（適中視野）
-    const JP_DEFAULT_VP = { center: [35.3606, 138.7274], zoom: 7 };  // 富士山附近（適中視野）
+    const JP_DEFAULT_VP = { center: [35.3606, 138.7274], zoom: 6 };  // 富士山附近（適中視野）
+    const JP_MAX_BOUNDS = [[20.0, 121.0], [47.5, 155.0]]; // 沖繩至北海道知床／擇捉島
     let savedModeViewports = {
       hk: Object.assign({}, HK_DEFAULT_VP),
       jp: Object.assign({}, JP_DEFAULT_VP)
@@ -4216,7 +4217,7 @@ document.getElementById("personal-log-box").style.display = "none";
         });
         try { selectedRouteLayer && selectedRouteLayer.clearLayers(); } catch (_) {}
         // 先重置到日本預設視角，再換底圖（等同手動按「重置視角」）
-        try { map.setMinZoom(4); } catch (_) {}
+        try { map.setMinZoom(5); map.setMaxBounds(JP_MAX_BOUNDS); } catch (_) {}
         try { resetModeViewport(); } catch (_) {}
         try { updateBasemapOptionsForMode(); } catch (e) {}
         try { resetModeViewport(); } catch (_) {}
@@ -4225,7 +4226,7 @@ document.getElementById("personal-log-box").style.display = "none";
       } else {
         clearJapanLayersFromMap();
         // 先重置到香港預設視角，再載地政總署瓦片（避免日本座標下整圖變灰）
-        try { map.setMinZoom(10); } catch (_) {}
+        try { map.setMaxBounds(null); map.setMinZoom(10); } catch (_) {}
         try { resetModeViewport(); } catch (_) {}
         try { updateBasemapOptionsForMode(); } catch (e) {}
         // 底圖切完再重置一次 + 強制重畫瓦片
