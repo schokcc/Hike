@@ -796,13 +796,9 @@
       </div>
 
       <div class="smart-advice-grid" id="smart-advice-box">
-        <div class="advice-card">
-          ⏰ 建議最遲起步時間
-          <strong id="advice-cutoff">--:--</strong>
+        <<strong id="advice-cutoff">--:--</strong>
         </div>
-        <div class="advice-card water">
-          💧 最少帶備飲水量（僅路線）
-          <strong id="advice-water">-- L</strong>
+        <<strong id="advice-water">-- L</strong>
         </div>
       </div>
 
@@ -2135,158 +2131,7 @@
     }
 
     function isValidJpCoord(lat, lng) {
-      return lat >= 24.0 && lat <= 46.5 && lng >= 122.0 && lng <= 148.0;
-    }
-
-    map.on("moveend zoomend", () => {
-      renderVisiblePosts();
-      renderPlannerJunctionNodes();
-      if (isSwitchingMode) return;
-      try {
-        const c = map.getCenter();
-        if (appMode === "hk" && !isValidHkCoord(c.lat, c.lng)) return;
-        if (appMode === "jp" && !isValidJpCoord(c.lat, c.lng)) return;
-        savedModeViewports[appMode] = { center: [Number(c.lat.toFixed(5)), Number(c.lng.toFixed(5))], zoom: map.getZoom() };
-        localStorage.setItem("hk_atlas_viewports", JSON.stringify(savedModeViewports));
-      } catch (_) {}
-    });
-
-    map.on("click", (e) => {
-      if (!plannerMode || !e || !e.latlng) return;
-      addCustomMapClickPoint(e.latlng);
-    });
-
-    async function addCustomMapClickPoint(latlng) {
-      await ensureRoutingGraphReady();
-      const { lat, lng } = latlng;
-      const nearNode = findNearestGraphNode(lat, lng, MAX_SNAP_RADIUS_M);
-      if (nearNode.idx >= 0) {
-        const node = trailGraphNodes[nearNode.idx];
-        const trailLabel = Array.from(node.trails).slice(0, 2).join("／");
-        const label = (trailLabel ? trailLabel + " 路徑點" : `山徑節點 #${nearNode.idx}`);
-        addPointToPlanner({
-          id: `junc_${nearNode.idx}`,
-          nodeIdx: nearNode.idx,
-          name: label,
-          lat: node.lat,
-          lng: node.lng,
-          height: estimatePointElevation(node.lat, node.lng)
-        });
-      } else {
-        const idxNum = plannedPoints.length + 1;
-        addPointToPlanner({
-          id: `custom_${Date.now()}`,
-          name: `無路自訂點 ${idxNum}（距山徑 >300m）`,
-          lat,
-          lng,
-          height: estimatePointElevation(lat, lng),
-          isCustomFreePoint: true
-        });
-      }
-    }
-
-    function toggleLayerPanel() { document.getElementById("layer-panel").classList.toggle("open"); }
-
-    function resetModeViewport() {
-      const isJp = appMode === "jp";
-      try {
-        if (isJp) {
-          map.setMinZoom(4);
-          map.setMaxZoom(18);
-          map.setView(JP_DEFAULT_VP.center, JP_DEFAULT_VP.zoom, { animate: false });
-        } else {
-          map.setMinZoom(10);
-          map.setMaxZoom(18);
-          // 必須回到香港範圍，地政總署瓦片才會顯示（否則整圖變灰）
-          map.setView(HK_DEFAULT_VP.center, HK_DEFAULT_VP.zoom, { animate: false });
-        }
-      } catch (_) {}
-      try {
-        if (typeof forceBasemapRedraw === "function") forceBasemapRedraw();
-      } catch (_) {}
-      try { map.invalidateSize({ pan: false }); } catch (_) {}
-      // 同步記憶視角，避免下次切換又停在錯誤座標
-      try {
-        if (typeof savedModeViewports === "object" && savedModeViewports) {
-          savedModeViewports[isJp ? "jp" : "hk"] = isJp
-            ? { center: [JP_DEFAULT_VP.center[0], JP_DEFAULT_VP.center[1]], zoom: JP_DEFAULT_VP.zoom }
-            : { center: [HK_DEFAULT_VP.center[0], HK_DEFAULT_VP.center[1]], zoom: HK_DEFAULT_VP.zoom };
-          localStorage.setItem("hk_atlas_viewports", JSON.stringify(savedModeViewports));
-        }
-      } catch (_) {}
-    }
-
-    const LAYER_TOGGLE_MAP = [
-      ["toggle-hk100", layers.hk100],
-      ["toggle-peaks", layers.peaks],
-      ["toggle-seasonal", layers.seasonal],
-      ["toggle-maclehose", layers.maclehose],
-      ["toggle-wilson", layers.wilson],
-      ["toggle-lantau", layers.lantau],
-      ["toggle-hktrail", layers.hktrail],
-      ["toggle-ancient", layers.ancient],
-      ["toggle-country", layers.country],
-      ["toggle-posts", layers.posts],
-      ["toggle-challenge", layers.challenge]
-    ];
-
-    function syncLayers() {
-      if (appMode === "jp") return;
-      LAYER_TOGGLE_MAP.forEach(([id, layer]) => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        const checked = el.checked;
-        if (checked && !map.hasLayer(layer)) map.addLayer(layer);
-        if (!checked && map.hasLayer(layer)) map.removeLayer(layer);
-      });
-      renderVisiblePosts();
-    }
-
-    function setAllLayers(state) {
-      if (appMode === "jp") {
-        JP_ALLOWED_CATS.forEach(lid => {
-          japanLayerVisibility[lid] = !!state;
-          const el = document.getElementById("jp-toggle-" + lid);
-          if (el) el.checked = !!state;
-        });
-        localStorage.setItem("jp_layer_vis", JSON.stringify(japanLayerVisibility));
-        renderJapanLayers();
-        return;
-      }
-      LAYER_TOGGLE_MAP.forEach(([id]) => {
-        const el = document.getElementById(id);
-        if (el) el.checked = state;
-      });
-      syncLayers();
-    }
-
-    /**
-     * 6. 補給/廁所解析 + 最遲起步與飲水量
-     */
-    function splitSupplyToilet(raw) {
-      const s = (raw || "").trim();
-      if (!s) return { supply: "沒有資料 / 待補", toilet: "沒有資料 / 待補" };
-      if (s.includes("廁所：") || s.includes("廁所:")) {
-        const parts = s.split(/廁所[：:]/);
-        const supply = parts[0].replace(/^補給[：:]/, "").replace(/；\s*$/, "").trim() || "沒有資料 / 待補";
-        const toilet = (parts[1] || "").trim() || "沒有資料 / 待補";
-        return { supply, toilet };
-      }
-      return { supply: s.replace(/^補給[：:]/, "").trim() || "沒有資料 / 待補", toilet: "沒有資料 / 待補" };
-    }
-
-    function updateSmartAdvice(lat, lng, estHours, diff) {
-      const box = document.getElementById("smart-advice-box");
-      box.style.display = "grid";
-      const sunsetStr = getSunsetTime(lat, lng);
-      const [sh, sm] = sunsetStr.split(":").map(Number);
-      const totalMins = sh * 60 + sm - Math.round(estHours * 60) - 30;
-      const cutH = Math.max(5, Math.floor(totalMins / 60));
-      const cutM = Math.max(0, totalMins % 60);
-      const cutoffFormatted = `${String(cutH).padStart(2, "0")}:${String(cutM).padStart(2, "0")} 前`;
-
-      const diffFactor = diff >= 4.0 ? 1.2 : 1.0;
-      const minWater = estHours < 1 ? 0.4 : (estHours < 2 ? 0.6 : 1.0);
+      return lat >= 24.0 && lat <= 46.5 && lng >= 122.0 && lng << 1 ? 0.4 : (estHours < 2 ? 0.6 : 1.0);
       const liters = Math.max(minWater, (estHours * 0.5 * diffFactor)).toFixed(1);
 
       document.getElementById("advice-cutoff").textContent = `${cutoffFormatted} (日落 ${sunsetStr})`;
