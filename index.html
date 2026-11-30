@@ -3159,7 +3159,40 @@ document.getElementById("personal-log-box").style.display = "none";
 
     let elevDrawToken = 0;
 
-    function drawElevationProfile(coords, totalDistKm, maxElev, realEles = null) {
+    
+    function markPeaksOnProfile(sampleCoords, sampleS, eleArr) {
+      const canvas = document.getElementById("elev-canvas");
+      if (!canvas || !sampleCoords || !sampleCoords.length) return;
+      const ctx = canvas.getContext("2d");
+      const allPeaks = (typeof PEAKS_DATA !== "undefined" ? PEAKS_DATA : []).concat(typeof HK100_DATA !== "undefined" ? HK100_DATA : []);
+      const totalS = sampleS[sampleS.length - 1] || 1;
+      const w = canvas.width, h = canvas.height;
+      const padL = 28, padR = 8, padT = 8, padB = 16;
+      const plotW = w - padL - padR, plotH = h - padT - padB;
+      const minE = Math.min(...eleArr), maxE = Math.max(...eleArr, minE + 40);
+      const seen = new Set();
+      for (let i = 0; i < sampleCoords.length; i++) {
+        const c = sampleCoords[i];
+        for (const pk of allPeaks) {
+          if (!pk || !pk.lat || !pk.height || seen.has(pk.name)) continue;
+          const d = getDistanceMeters(c[0], c[1], pk.lat, pk.lng);
+          if (d < 40) {
+            seen.add(pk.name);
+            const x = padL + (sampleS[i] / totalS) * plotW;
+            const y = padT + (1 - (pk.height - minE) / (maxE - minE)) * plotH;
+            ctx.fillStyle = "#dc2626";
+            ctx.beginPath();
+            ctx.arc(x, Math.max(padT + 4, Math.min(y, padT + plotH - 4)), 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#991b1b";
+            ctx.font = "9px sans-serif";
+            ctx.fillText(pk.name, x + 4, Math.max(padT + 10, y - 2));
+          }
+        }
+      }
+    }
+
+function drawElevationProfile(coords, totalDistKm, maxElev, realEles = null) {
       const box = document.getElementById("elev-profile-box");
       const canvas = document.getElementById("elev-canvas");
       if (!box || !canvas || !coords || coords.length < 2) {
@@ -3306,8 +3339,12 @@ document.getElementById("personal-log-box").style.display = "none";
           if (demEles && token === elevDrawToken) {
             if (badgeEl) badgeEl.textContent = "DEM 30m 高程";
             paintProfile(demEles);
+            // 在剖面上標註經過的已知山峰（不改高度值）
+            markPeaksOnProfile(sampleCoords, sampleS, demEles);
           }
         });
+      } else {
+        markPeaksOnProfile(sampleCoords, sampleS, eles);
       }
     }
 
