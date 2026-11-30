@@ -298,6 +298,43 @@
     .roster-row { cursor: pointer; }
     .roster-row:hover { background: #f8fafc; }
 
+    .roster-progress-banner {
+      background: linear-gradient(135deg, #f8fafc, #ecfdf5);
+      border: 1px solid #a7f3d0;
+      border-radius: 12px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 12px;
+    }
+    .roster-prog-bar {
+      width: 100%;
+      height: 6px;
+      background: #e2e8f0;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+    .roster-prog-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #10b981, #059669);
+      transition: width 0.3s ease;
+    }
+    .trail-cat-pill {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      margin-right: 4px;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+
     /* 日本子分頁標籤列 */
     .jp-subtabs {
       display: flex; gap: 5px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 6px;
@@ -366,14 +403,10 @@
 
   <!-- 頂部懸浮狀態列 -->
   <div class="top-bar">
-    <div class="brand-card">
+    <div class="brand-card" style="padding:8px 12px;">
       <div class="brand-header-row">
         <div class="brand-title">🏔️ 山遊誌</div>
         <span class="sunset-pill" id="top-sunset-pill">🌇 日落 --:--</span>
-      </div>
-      <div class="progress-mini">
-        百登 <strong id="top-hk100-count">0</strong>/100 · 標高柱 <strong id="top-count">0</strong>/<span id="top-total">0</span>
-        <div class="progress-bar-bg"><div class="progress-bar-fill" id="top-progress"></div></div>
       </div>
     </div>
 
@@ -478,7 +511,7 @@
         <input type="checkbox" id="toggle-contour-overlay" onchange="toggleContourOverlay(this.checked)" />
       </label>
 
-      <div class="layer-section-title">山峰名冊、日出日落與季節賞景</div>
+      <div class="layer-section-title">山峰、測站標距及季節賞景</div>
       <label class="toggle-row">
         <span><i class="legend-dot" style="background:#059669;"></i>香港百登 (100座)</span>
         <input type="checkbox" id="toggle-hk100" checked onchange="syncLayers()" />
@@ -486,6 +519,10 @@
       <label class="toggle-row">
         <span><i class="legend-dot" style="background:#475569;"></i>全港標高柱 (210座)</span>
         <input type="checkbox" id="toggle-peaks" onchange="syncLayers()" />
+      </label>
+      <label class="toggle-row">
+        <span>📍 遠足徑標距柱 (Zoom ≥ 14)</span>
+        <input type="checkbox" id="toggle-posts" onchange="syncLayers()" />
       </label>
       <label class="toggle-row">
         <span><i class="legend-dot" style="background:#e11d48;"></i>🌅 季節賞景 / 日出日落熱點</span>
@@ -516,10 +553,6 @@
       <label class="toggle-row">
         <span><i class="legend-line" style="background:#0d9488;"></i>官方郊遊徑支線</span>
         <input type="checkbox" id="toggle-country" onchange="syncLayers()" />
-      </label>
-      <label class="toggle-row">
-        <span>📍 遠足徑標距柱 (Zoom ≥ 14)</span>
-        <input type="checkbox" id="toggle-posts" onchange="syncLayers()" />
       </label>
       <label class="toggle-row">
         <span><i class="legend-line" style="background:#dc2626;"></i>經典路線</span>
@@ -771,6 +804,7 @@
 
       <!-- 香港百登頁 -->
       <div id="roster-page-hk100">
+        <div id="progress-banner-hk100" class="roster-progress-banner"></div>
         <div class="roster-controls">
           <input type="text" id="roster-search" placeholder="🔍 搜尋山名、別名或山系..." class="filter-select" style="flex:1; min-width:120px;" oninput="renderRosterTable()" />
           <select id="roster-region" class="filter-select" onchange="renderRosterTable()">
@@ -814,6 +848,7 @@
 
       <!-- 全港標高柱頁 -->
       <div id="roster-page-trig" style="display:none;">
+        <div id="progress-banner-trig" class="roster-progress-banner"></div>
         <div class="roster-controls">
           <input type="text" id="trig-roster-search" placeholder="🔍 搜尋測站名、英文名或編號..." class="filter-select" style="flex:1; min-width:130px;" oninput="renderTrigRoster()" />
           <select id="trig-roster-region" class="filter-select" onchange="renderTrigRoster()">
@@ -852,6 +887,7 @@
 
       <!-- 經典路線頁 -->
       <div id="roster-page-challenge" style="display:none;">
+        <div id="progress-banner-challenge" class="roster-progress-banner"></div>
         <div class="roster-controls">
           <select id="challenge-roster-status" class="filter-select" onchange="renderChallengeRoster()">
             <option value="all">全部狀態</option>
@@ -881,18 +917,31 @@
         </div>
       </div>
 
-      <!-- 行山徑與古道頁 -->
+      <!-- 行山徑與古道頁（重新分類與分段排序） -->
       <div id="roster-page-trail" style="display:none;">
+        <div id="progress-banner-trail" class="roster-progress-banner"></div>
+        <div class="jp-subtabs" id="trail-subtabs-bar">
+          <button class="jp-subtab-btn active" data-trtab="all" onclick="switchTrailSubtab('all')">全部路徑</button>
+          <button class="jp-subtab-btn" data-trtab="major4" onclick="switchTrailSubtab('major4')">四大遠足徑 (40段)</button>
+          <button class="jp-subtab-btn" data-trtab="ancient" onclick="switchTrailSubtab('ancient')">歷史古道 (9條)</button>
+          <button class="jp-subtab-btn" data-trtab="country_trail" onclick="switchTrailSubtab('country_trail')">郊遊徑 (35條)</button>
+          <button class="jp-subtab-btn" data-trtab="nature_family" onclick="switchTrailSubtab('nature_family')">自然教育／家樂／樹木徑</button>
+          <button class="jp-subtab-btn" data-trtab="special_other" onclick="switchTrailSubtab('special_other')">地質／畔塘／戰地／其他</button>
+        </div>
         <div class="roster-controls">
-          <input type="text" id="trail-roster-search" placeholder="🔍 搜尋路線或古道名稱..." class="filter-select" style="flex:1; min-width:120px;" oninput="renderTrailRoster()" />
+          <input type="text" id="trail-roster-search" placeholder="🔍 搜尋路線、分段或起終點..." class="filter-select" style="flex:1; min-width:120px;" oninput="renderTrailRoster()" />
           <select id="trail-roster-group" class="filter-select" onchange="renderTrailRoster()">
-            <option value="all">全部路徑</option>
-            <option value="maclehose">麥理浩徑</option>
-            <option value="wilson">衛奕信徑</option>
-            <option value="lantau">鳳凰徑</option>
-            <option value="hktrail">港島徑</option>
+            <option value="all">全部細分</option>
+            <option value="maclehose">麥理浩徑 (1-10段)</option>
+            <option value="wilson">衛奕信徑 (1-10段)</option>
+            <option value="lantau">鳳凰徑 (1-12段)</option>
+            <option value="hktrail">港島徑 (1-8段)</option>
             <option value="ancient">歷史古道</option>
-            <option value="country">郊遊徑</option>
+            <option value="country_trail">官方郊遊徑</option>
+            <option value="nature">自然教育徑</option>
+            <option value="family">家樂徑</option>
+            <option value="tree">樹木研習徑</option>
+            <option value="other">地質／畔塘／其他</option>
           </select>
           <select id="trail-roster-status" class="filter-select" onchange="renderTrailRoster()">
             <option value="all">全部狀態</option>
@@ -900,10 +949,11 @@
             <option value="undone">未完成</option>
           </select>
           <select id="trail-roster-sort" class="filter-select" onchange="renderTrailRoster()">
+            <option value="smart">預設（遠足徑按段數排序）</option>
             <option value="dist_desc">距離：長 ➔ 短</option>
             <option value="dist_asc">距離：短 ➔ 長</option>
             <option value="diff_desc">難度：高 ➔ 低</option>
-            <option value="name">名稱</option>
+            <option value="name">名稱筆劃</option>
           </select>
         </div>
         <div style="max-height:52dvh; overflow-y:auto; border:1px solid #e2e8f0; border-radius:12px;">
@@ -924,6 +974,7 @@
 
       <!-- 日本獨立子分頁清單 -->
       <div id="roster-page-jp" style="display:none;">
+        <div id="progress-banner-jp" class="roster-progress-banner"></div>
         <div class="jp-subtabs" id="jp-subtabs-bar">
           <button class="jp-subtab-btn active" data-jptab="hyaku" onclick="switchJapanRosterSubtab('hyaku')">🔴 日本百名山 (100)</button>
           <button class="jp-subtab-btn" data-jptab="nihyaku" onclick="switchJapanRosterSubtab('nihyaku')">🟠 日本二百名山 (100)</button>
@@ -1861,11 +1912,17 @@
         const isDone = appState.completedChallenges.includes(ch.id);
         if (!passRouteFilter(ch.distKm, estH, ch.diff, isDone)) return;
 
-        addInteractivePolyline(ch.coords, {
+        // 往返路線（如大嶼山雙M線）若來回重疊繪製會令虛線空隙被回程線填滿變實線，故取單程幾何畫清晰虛線，點擊與詳情仍為完整往返路線
+        let drawCoords = ch.coords;
+        if (ch.id === "ch_double_m" && Array.isArray(ch.coords) && ch.coords.length > 20) {
+          drawCoords = ch.coords.slice(0, Math.ceil(ch.coords.length / 2));
+        }
+
+        addInteractivePolyline(drawCoords, {
           color: isDone ? "#d97706" : "#dc2626",
           weight: 4,
-          opacity: 0.85,
-          dashArray: isDone ? null : "7, 7"
+          opacity: 0.88,
+          dashArray: isDone ? null : "8, 8"
         }, layers.challenge, (clickLatLng) => openRouteSheet(ch, "challenge", clickLatLng));
       });
 
@@ -2126,6 +2183,13 @@
     let currentPlannedCoords = [];
     let plannerSummaryInfo = null;
 
+    function ensurePlannerLayersOnMap() {
+      if (appMode !== "hk") return;
+      if (layers.planner && !map.hasLayer(layers.planner)) map.addLayer(layers.planner);
+      if (layers.plannerNodes && !map.hasLayer(layers.plannerNodes)) map.addLayer(layers.plannerNodes);
+      if (selectedRouteLayer && !map.hasLayer(selectedRouteLayer)) map.addLayer(selectedRouteLayer);
+    }
+
     function togglePlannerMode() {
       if (appMode === "jp") {
         alert("日本模式為純景點與名山紀錄，請先切換回香港模式使用連走規劃。");
@@ -2137,7 +2201,13 @@
       if (deskBtn) deskBtn.classList.toggle("btn-active-mode", plannerMode);
       const mobTab = document.getElementById("tab-planner");
       if (mobTab) mobTab.classList.toggle("active", plannerMode);
-      if (plannerMode) ensureRoutingGraphReady();
+      if (plannerMode) {
+        ensurePlannerLayersOnMap();
+        ensureRoutingGraphReady();
+        updatePlannerUI();
+      } else {
+        layers.plannerNodes.clearLayers();
+      }
       renderSavedPlansUI();
       renderAllLayers();
     }
@@ -2205,6 +2275,7 @@
     function loadSavedPlan(planId) {
       const plan = (appState.savedPlans || []).find(p => p.id === planId);
       if (!plan || !Array.isArray(plan.points)) return;
+      if (!plannerMode) togglePlannerMode();
       plannedPoints = JSON.parse(JSON.stringify(plan.points));
       updatePlannerUI();
       renderAllLayers();
@@ -2269,6 +2340,7 @@
     }
 
     function updatePlannerUI() {
+      ensurePlannerLayersOnMap();
       const listEl = document.getElementById("planner-peaks-list");
       layers.planner.clearLayers();
       currentPlannedCoords = [];
@@ -3434,6 +3506,12 @@
       const tbody = document.getElementById("roster-jp-tbody");
       if (!tbody) return;
       const pack = (JAPAN_LAYERS || {})[currentJapanSubtab];
+      if (pack && Array.isArray(pack.items)) {
+        const doneSub = pack.items.filter(it => isPeakDone(it.id)).length;
+        const totalJpAll = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).length), 0);
+        const doneJpAll = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
+        renderProgressBanner("progress-banner-jp", `🇯🇵 ${pack.label}進度`, doneSub, pack.items.length, `日本總計：${doneJpAll}/${totalJpAll}`);
+      }
       if (!pack || !Array.isArray(pack.items)) {
         tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px;">暫無資料</td></tr>`;
         return;
@@ -3511,6 +3589,8 @@
     }
 
     function renderTrigRoster() {
+      const doneTrig = PEAKS_DATA.filter(p => isPeakDone(p.id) || (p.hk100Id && isPeakDone(p.hk100Id))).length;
+      renderProgressBanner("progress-banner-trig", "📐 全港標高柱進度", doneTrig, PEAKS_DATA.length || 210);
       const kw = (document.getElementById("trig-roster-search")?.value || "").trim().toLowerCase();
       const reg = document.getElementById("trig-roster-region")?.value || "all";
       const st = document.getElementById("trig-roster-status")?.value || "all";
@@ -3587,6 +3667,8 @@
     }
 
     function renderRosterTable() {
+      const done100 = HK100_DATA.filter(p => isPeakDone(p.id)).length;
+      renderProgressBanner("progress-banner-hk100", "🏔️ 香港百登進度", done100, HK100_DATA.length || 100);
       const kw = (document.getElementById("roster-search")?.value || "").trim().toLowerCase();
       const reg = document.getElementById("roster-region")?.value || "all";
       const st = document.getElementById("roster-status")?.value || "all";
@@ -3629,6 +3711,8 @@
     }
 
     function renderChallengeRoster() {
+      const doneCh = CHALLENGE_DATA.filter(c => appState.completedChallenges.includes(c.id)).length;
+      renderProgressBanner("progress-banner-challenge", "🔥 經典挑戰路線進度", doneCh, CHALLENGE_DATA.length || 14);
       const st = document.getElementById("challenge-roster-status")?.value || "all";
       const sort = document.getElementById("challenge-roster-sort")?.value || "dist_desc";
       let list = CHALLENGE_DATA.filter(ch => {
@@ -3658,34 +3742,94 @@
       }).join("");
     }
 
+    let currentTrailSubtab = "all";
+
+    function classifyTrailDetail(tr) {
+      const grp = tr.trailGroup || "country";
+      const id = String(tr.id || "");
+      const name = String(tr.trailName || tr.section || "");
+      if (["maclehose", "wilson", "lantau", "hktrail"].includes(grp)) {
+        const orderMap = { maclehose: 1, wilson: 2, lantau: 3, hktrail: 4 };
+        const m = String(tr.section || "").match(/第\s*(\d+)\s*段/);
+        const stageNum = m ? parseInt(m[1], 10) : 99;
+        return { mainTab: "major4", subType: grp, label: tr.trailName || "四大遠足徑", rank: orderMap[grp] * 100 + stageNum };
+      }
+      if (grp === "ancient" || name.includes("古道")) {
+        return { mainTab: "ancient", subType: "ancient", label: "歷史古道", rank: 500 };
+      }
+      if (id.startsWith("cty_") || name.includes("郊遊徑")) {
+        return { mainTab: "country_trail", subType: "country_trail", label: "郊遊徑", rank: 600 };
+      }
+      if (id.startsWith("nat_") || name.includes("自然教育徑") || name.includes("自然步道")) {
+        return { mainTab: "nature_family", subType: "nature", label: "自然教育徑", rank: 700 };
+      }
+      if (id.startsWith("fmy_") || name.includes("家樂徑")) {
+        return { mainTab: "nature_family", subType: "family", label: "家樂徑", rank: 750 };
+      }
+      if (id.startsWith("tre_") || name.includes("樹木研習徑")) {
+        return { mainTab: "nature_family", subType: "tree", label: "樹木研習徑", rank: 780 };
+      }
+      return { mainTab: "special_other", subType: "other", label: "地質／畔塘／其他", rank: 850 };
+    }
+
+    function switchTrailSubtab(subtab) {
+      currentTrailSubtab = subtab;
+      document.querySelectorAll("#trail-subtabs-bar .jp-subtab-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.trtab === subtab);
+      });
+      const grpSel = document.getElementById("trail-roster-group");
+      if (grpSel) grpSel.value = "all";
+      renderTrailRoster();
+    }
+
     function renderTrailRoster() {
       const kw = (document.getElementById("trail-roster-search")?.value || "").trim().toLowerCase();
       const grp = document.getElementById("trail-roster-group")?.value || "all";
       const st = document.getElementById("trail-roster-status")?.value || "all";
-      const sort = document.getElementById("trail-roster-sort")?.value || "dist_desc";
-      let list = TRAILS_4_DATA.filter(tr => {
-        if (String(tr.id || "").startsWith("mb_") || String(tr.trailName || "").includes("越野單車")) return false;
-        if (kw && !(tr.section || tr.trailName || "").toLowerCase().includes(kw)) return false;
-        if (grp !== "all" && tr.trailGroup !== grp) return false;
+      const sort = document.getElementById("trail-roster-sort")?.value || "smart";
+
+      const validAll = TRAILS_4_DATA.filter(tr => !String(tr.id || "").startsWith("mb_") && !String(tr.trailName || "").includes("越野單車"));
+      const doneTotal = validAll.filter(tr => appState.completedTrails.includes(tr.id)).length;
+      const major4All = validAll.filter(tr => ["maclehose", "wilson", "lantau", "hktrail"].includes(tr.trailGroup));
+      const major4Done = major4All.filter(tr => appState.completedTrails.includes(tr.id)).length;
+      renderProgressBanner("progress-banner-trail", "🥾 全港遠足徑及古道總進度", doneTotal, validAll.length, `四大遠足徑：${major4Done}/${major4All.length} 段`);
+
+      let list = validAll.filter(tr => {
+        const meta = classifyTrailDetail(tr);
+        if (currentTrailSubtab !== "all" && meta.mainTab !== currentTrailSubtab) return false;
+        if (grp !== "all" && meta.subType !== grp) return false;
+        if (kw && !`${tr.section || ""} ${tr.trailName || ""}`.toLowerCase().includes(kw)) return false;
         const done = appState.completedTrails.includes(tr.id);
         if (st === "done" && !done) return false;
         if (st === "undone" && done) return false;
         return true;
       });
+
       list.sort((a, b) => {
+        if (sort === "smart") {
+          const ma = classifyTrailDetail(a), mb = classifyTrailDetail(b);
+          if (ma.rank !== mb.rank) return ma.rank - mb.rank;
+          return (a.section || a.trailName || "").localeCompare(b.section || b.trailName || "", "zh-HK");
+        }
         if (sort === "dist_desc") return (b.distKm || 0) - (a.distKm || 0);
         if (sort === "dist_asc") return (a.distKm || 0) - (b.distKm || 0);
         if (sort === "diff_desc") return (b.diff || 0) - (a.diff || 0);
         if (sort === "name") return (a.section || a.trailName || "").localeCompare(b.section || b.trailName || "", "zh-HK");
         return 0;
       });
+
       document.getElementById("roster-trail-tbody").innerHTML = list.map(tr => {
         const done = appState.completedTrails.includes(tr.id);
+        const meta = classifyTrailDetail(tr);
         const estH = tr.estHours !== undefined ? tr.estHours : Number((tr.distKm / 3.2).toFixed(2));
+        const mainTitle = tr.section || tr.trailName;
+        const subTitle = meta.mainTab === "major4"
+          ? `<span class="trail-cat-pill">${meta.label}</span>`
+          : `<span class="trail-cat-pill">${meta.label}</span>`;
         return `
           <tr class="roster-row" onclick="closeRosterModal(); ensureMode('hk'); openRouteSheet(TRAILS_4_DATA.find(x=>x.id==='${tr.id}'), 'trail');">
             <td>${done ? "✅" : "⬜"}</td>
-            <td><strong>${tr.section || tr.trailName}</strong><div style="font-size:10px;color:#64748b;">${tr.trailName || ""}</div></td>
+            <td><div>${subTitle}<strong>${escapeHtml(mainTitle)}</strong></div></td>
             <td>${tr.distKm} km</td>
             <td>${tr.diff}★</td>
             <td>${formatDuration(estH)}</td>
@@ -3823,14 +3967,23 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    function updateDashboard() {
-      const done100 = HK100_DATA.filter(p => isPeakDone(p.id)).length;
-      const doneTrig = PEAKS_DATA.filter(p => isPeakDone(p.id) || (p.hk100Id && isPeakDone(p.hk100Id))).length;
-      document.getElementById("top-hk100-count").textContent = done100;
-      document.getElementById("top-count").textContent = doneTrig;
-      document.getElementById("top-total").textContent = PEAKS_DATA.length;
-      document.getElementById("top-progress").style.width = `${(done100 / 100) * 100}%`;
+    function renderProgressBanner(elId, title, done, total, extraText = "") {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+      el.innerHTML = `
+        <div style="flex:1; min-width:180px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${title}</strong>
+            <span style="color:#059669; font-weight:800;">${done} / ${total} (${pct}%)</span>
+          </div>
+          <div class="roster-prog-bar"><div class="roster-prog-fill" style="width:${pct}%;"></div></div>
+        </div>
+        ${extraText ? `<div style="font-size:11px; color:#475569; font-weight:700;">${extraText}</div>` : ""}
+      `;
+    }
 
+    function updateDashboard() {
       const sunsetPill = document.getElementById("top-sunset-pill");
       if (sunsetPill) {
         sunsetPill.textContent = `🌇 日落 ${getSunsetTime(22.345, 114.145)}`;
@@ -3968,9 +4121,11 @@
         } catch (_) {}
         try { updateBasemapOptionsForMode(); } catch (e) {}
         try {
+          ensurePlannerLayersOnMap();
           renderAllLayers();
           syncLayers();
           renderVisibleGpxTracks();
+          if (plannedPoints.length >= 2) updatePlannerUI();
         } catch (e) {}
       }
       setTimeout(() => {
