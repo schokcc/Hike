@@ -5,8 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="山遊誌" />
-  <meta name="theme-color" content="#0f172a" />
+  <meta name="theme-color" content="#f1f5f9" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#f1f5f9" />
   <title>山遊誌 Trail Journal · 香港・日本名山紀錄</title>
 
   <link id="apple-touch-icon" rel="apple-touch-icon" />
@@ -34,6 +37,29 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; -webkit-tap-highlight-color: transparent; }
     body, html { width: 100%; height: 100%; overflow: hidden; background: #e6ecf0; color: var(--text-main); }
+
+    /* PWA standalone：頂部狀態列實色墊底，避免發朦 */
+    html.pwa-standalone, html.pwa-standalone body {
+      background: #f1f5f9;
+    }
+    html.pwa-standalone body::before {
+      content: "";
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: env(safe-area-inset-top, 0px);
+      background: #f1f5f9;
+      z-index: 5000;
+      pointer-events: none;
+    }
+    html.pwa-standalone .brand-card,
+    html.pwa-standalone .top-actions,
+    html.pwa-standalone .layer-panel,
+    html.pwa-standalone .desktop-filter-bar {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: #ffffff !important;
+    }
+
     #map { width: 100%; height: 100%; z-index: 1; }
 
     /* ================= 頂部懸浮列 ================= */
@@ -1116,8 +1142,8 @@
         short_name: "山遊誌",
         start_url: "./index.html",
         display: "standalone",
-        background_color: "#f7f4eb",
-        theme_color: "#0f172a",
+        background_color: "#f1f5f9",
+        theme_color: "#f1f5f9",
         icons: [{ src: dataUrl, sizes: "512x512", type: "image/png" }]
       };
       const mBlob = new Blob([JSON.stringify(manifest)], { type: "application/manifest+json" });
@@ -1143,6 +1169,15 @@
     Object.keys(japanLayerVisibility).forEach(k => {
       if (!JP_ALLOWED_CATS.includes(k)) delete japanLayerVisibility[k];
     });
+
+    
+    (function detectPwaStandalone() {
+      try {
+        const standalone = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+          || (window.navigator.standalone === true);
+        if (standalone) document.documentElement.classList.add("pwa-standalone");
+      } catch (_) {}
+    })();
 
     let appMode = localStorage.getItem('hk_atlas_mode') || 'hk';
     const HK_DEFAULT_VP = { center: [22.3529, 114.1869], zoom: 12 }; // 獅子山附近（適中視野）
@@ -1322,14 +1357,22 @@
     function switchBasemap(val) {
       const all = [landsdTopoGroup, openTopoGroup, landsdImageryGroup, esriGroup, gsiGroup, gsiPaleGroup, osmGroup, openTopoWorldGroup];
       all.forEach(g => { if (map.hasLayer(g)) map.removeLayer(g); });
-      if (val === "landsd_topo") map.addLayer(landsdTopoGroup);
-      else if (val === "opentopo_contour") map.addLayer(openTopoGroup);
-      else if (val === "landsd_imagery") map.addLayer(landsdImageryGroup);
-      else if (val === "gsi_std") map.addLayer(gsiGroup);
-      else if (val === "gsi_pale") map.addLayer(gsiPaleGroup);
-      else if (val === "osm") map.addLayer(osmGroup);
-      else if (val === "opentopo_world") map.addLayer(openTopoWorldGroup);
-      else map.addLayer(esriGroup);
+      let active = esriGroup;
+      if (val === "landsd_topo") active = landsdTopoGroup;
+      else if (val === "opentopo_contour") active = openTopoGroup;
+      else if (val === "landsd_imagery") active = landsdImageryGroup;
+      else if (val === "gsi_std") active = gsiGroup;
+      else if (val === "gsi_pale") active = gsiPaleGroup;
+      else if (val === "osm") active = osmGroup;
+      else if (val === "opentopo_world") active = openTopoWorldGroup;
+      map.addLayer(active);
+      try {
+        if (active && active.eachLayer) {
+          active.eachLayer(function(sub) {
+            if (sub && typeof sub.redraw === "function") sub.redraw();
+          });
+        }
+      } catch (_) {}
     }
 
     function toggleContourOverlay(checked) {
@@ -4069,6 +4112,26 @@
       }
     }
 
+    /** 強制重載目前底圖瓦片（避免模式切換後灰圖） */
+    function forceBasemapRedraw() {
+      try {
+        map.eachLayer(function(layer) {
+          if (layer && typeof layer.redraw === "function") {
+            try { layer.redraw(); } catch (_) {}
+          }
+          // LayerGroup 內的 tileLayer
+          if (layer && layer.eachLayer) {
+            layer.eachLayer(function(sub) {
+              if (sub && typeof sub.redraw === "function") {
+                try { sub.redraw(); } catch (_) {}
+              }
+            });
+          }
+        });
+        map.invalidateSize({ pan: false });
+      } catch (_) {}
+    }
+
     function applyAppMode() {
       isSwitchingMode = true;
       const isJp = appMode === "jp";
@@ -4105,8 +4168,15 @@
         });
         try { selectedRouteLayer && selectedRouteLayer.clearLayers(); } catch (_) {}
         try { map.setMinZoom(4); map.setMaxZoom(18); } catch (_) {}
+        // 先移到日本視野，再換國土地理院底圖（避免灰圖）
+        try {
+          const vp = (savedModeViewports && savedModeViewports.jp) || JP_DEFAULT_VP;
+          map.setView(vp.center, Math.max(4, vp.zoom || JP_DEFAULT_VP.zoom), { animate: false });
+        } catch (_) {
+          try { map.setView(JP_DEFAULT_VP.center, JP_DEFAULT_VP.zoom, { animate: false }); } catch (__){}
+        }
         try { updateBasemapOptionsForMode(); } catch (e) {}
-        try { map.setView(JP_DEFAULT_VP.center, JP_DEFAULT_VP.zoom, { animate: false }); } catch (_) {}
+        try { forceBasemapRedraw(); } catch (_) {}
         renderJapanLayers();
       } else {
         clearJapanLayersFromMap();
@@ -4114,10 +4184,19 @@
           map.setMinZoom(10);
           map.setMaxZoom(18);
         } catch (_) {}
-        try { updateBasemapOptionsForMode(); } catch (e) {}
+        // 關鍵：先把視野拉回香港範圍，再載入地政總署瓦片
+        // （地政總署圖磚只覆蓋香港，若仍停在日本座標會整圖變灰）
         try {
-          map.setView(HK_DEFAULT_VP.center, HK_DEFAULT_VP.zoom, { animate: false });
-        } catch (_) {}
+          const vp = (savedModeViewports && savedModeViewports.hk) || HK_DEFAULT_VP;
+          let z = vp.zoom || HK_DEFAULT_VP.zoom;
+          if (z < 10) z = 10;
+          if (z > 18) z = 18;
+          map.setView(vp.center, z, { animate: false });
+        } catch (_) {
+          try { map.setView(HK_DEFAULT_VP.center, HK_DEFAULT_VP.zoom, { animate: false }); } catch (__){}
+        }
+        try { updateBasemapOptionsForMode(); } catch (e) {}
+        try { forceBasemapRedraw(); } catch (_) {}
         try {
           renderAllLayers();
           syncLayers();
@@ -4128,12 +4207,12 @@
       }
       try { map.invalidateSize({ pan: false }); } catch (_) {}
       setTimeout(() => {
-        try { map.invalidateSize({ pan: false }); } catch (_) {}
-      }, 120);
+        try { forceBasemapRedraw(); map.invalidateSize({ pan: false }); } catch (_) {}
+      }, 150);
       setTimeout(() => {
-        try { map.invalidateSize({ pan: false }); } catch (_) {}
+        try { forceBasemapRedraw(); map.invalidateSize({ pan: false }); } catch (_) {}
         isSwitchingMode = false;
-      }, 320);
+      }, 400);
       try { updateDashboard(); } catch (_) {}
     }
 
