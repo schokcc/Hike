@@ -10,7 +10,7 @@
   <meta name="theme-color" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#f1f5f9" />
-  <!-- CACHE_BUST:v10 -->
+  <!-- CACHE_BUST:v12 -->
   <title>山遊誌 Trail Journal · 香港・日本名山紀錄</title>
 
   <link id="apple-touch-icon" rel="apple-touch-icon" />
@@ -38,6 +38,22 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif; -webkit-tap-highlight-color: transparent; }
     body, html { width: 100%; height: 100%; overflow: hidden; background: #e6ecf0; color: var(--text-main); }
+
+    /* ========== iOS PWA：全面關閉 backdrop-filter，避免狀態列區域被取樣發朦 ========== */
+    @media all and (display-mode: standalone),
+           all and (display-mode: fullscreen) {
+      * {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+      }
+    }
+    html.pwa-standalone *,
+    html.pwa-standalone *::before,
+    html.pwa-standalone *::after {
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
+
 
     #map {
       position: absolute;
@@ -69,13 +85,13 @@
       }
       #status-bar-fill {
         display: block !important;
-        height: env(safe-area-inset-top, 0px);
-        min-height: env(safe-area-inset-top, 0px);
+        height: var(--measured-safe-top, env(safe-area-inset-top, 47px));
+        min-height: var(--measured-safe-top, env(safe-area-inset-top, 47px));
         background: #f1f5f9 !important;
         z-index: 99999 !important;
       }
       #map {
-        top: env(safe-area-inset-top, 0px) !important;
+        top: var(--measured-safe-top, env(safe-area-inset-top, 47px)) !important;
         height: auto !important;
         bottom: 0 !important;
         background: #e6ecf0;
@@ -87,6 +103,10 @@
         -webkit-backdrop-filter: none !important;
         background: #ffffff !important;
       }
+      /* top-bar 用量到的 safe-top，避免貼著狀態列 */
+      .top-bar {
+        top: calc(var(--measured-safe-top, env(safe-area-inset-top, 47px)) + 8px) !important;
+      }
     }
     /* iOS 舊版 navigator.standalone 後備（由 JS 加 class） */
     html.pwa-standalone, html.pwa-standalone body {
@@ -94,15 +114,18 @@
     }
     html.pwa-standalone #status-bar-fill {
       display: block !important;
-      height: env(safe-area-inset-top, 0px);
-      min-height: env(safe-area-inset-top, 0px);
+      height: var(--measured-safe-top, env(safe-area-inset-top, 47px));
+      min-height: var(--measured-safe-top, env(safe-area-inset-top, 47px));
       background: #f1f5f9 !important;
       z-index: 99999 !important;
     }
     html.pwa-standalone #map {
-      top: env(safe-area-inset-top, 0px) !important;
+      top: var(--measured-safe-top, env(safe-area-inset-top, 47px)) !important;
       height: auto !important;
       bottom: 0 !important;
+    }
+    html.pwa-standalone .top-bar {
+      top: calc(var(--measured-safe-top, env(safe-area-inset-top, 47px)) + 8px) !important;
     }
     html.pwa-standalone .brand-card,
     html.pwa-standalone .layer-panel,
@@ -119,7 +142,7 @@
     }
 
     .brand-card {
-      background: var(--bg-panel); backdrop-filter: blur(12px); padding: 7px 10px;
+      background: #ffffff; padding: 7px 10px;
       border-radius: 14px; box-shadow: var(--shadow-lg); border: 1px solid var(--border-light);
       pointer-events: auto; min-width: 0; flex-shrink: 1;
     }
@@ -136,7 +159,7 @@
 
     .top-right-btns { display: flex; flex-wrap: nowrap; align-items: center; justify-content: flex-end; gap: 5px; pointer-events: auto; flex-shrink: 0; }
     .btn {
-      background: var(--bg-panel); backdrop-filter: blur(12px); border: 1px solid var(--border-light);
+      background: #ffffff; border: 1px solid var(--border-light);
       color: var(--text-main); padding: 8px 10px; border-radius: 12px; font-size: 12px; font-weight: 700;
       cursor: pointer; box-shadow: var(--shadow-lg); transition: all 0.15s; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
     }
@@ -150,7 +173,7 @@
     /* ================= 手機底部主導航列（5格完整對齊） ================= */
     .mobile-tab-bar {
       display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 1100;
-      background: rgba(255, 255, 255, 0.98); backdrop-filter: blur(14px);
+      background: #ffffff;
       border-top: 1px solid var(--border-light);
       padding: 6px 4px calc(6px + var(--safe-bottom));
       grid-template-columns: repeat(5, 1fr); gap: 2px;
@@ -205,7 +228,7 @@
       -webkit-overflow-scrolling: touch;
       overscroll-behavior: contain;
       position: absolute; top: calc(var(--safe-top) + 56px); right: 10px; z-index: 1050;
-      background: var(--bg-panel); backdrop-filter: blur(12px);
+      background: #ffffff;
       width: 295px; max-height: min(74dvh, calc(100dvh - 130px)); overflow-y: auto; overflow-x: hidden;
       border-radius: 16px; padding: 14px;
       box-shadow: var(--shadow-lg); border: 1px solid var(--border-light);
@@ -230,7 +253,7 @@
 
     .desktop-filter-bar {
       position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 1000;
-      background: var(--bg-panel); backdrop-filter: blur(10px); padding: 6px 10px; border-radius: 16px;
+      background: #ffffff; padding: 6px 10px; border-radius: 16px;
       box-shadow: var(--shadow-lg); border: 1px solid var(--border-light);
       display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; max-width: 96vw; overflow-x: auto;
     }
@@ -364,7 +387,7 @@
     }
     .btn-check.done { background: var(--accent-gold-light); color: #92400e; border: 1px solid #f59e0b; }
 
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); z-index: 2200; display: none; align-items: center; justify-content: center; padding: calc(var(--safe-top) + 8px) 12px calc(var(--safe-bottom) + 12px); }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); z-index: 2200; display: none; align-items: center; justify-content: center; padding: calc(var(--safe-top) + 8px) 12px calc(var(--safe-bottom) + 12px); }
     .modal-backdrop.open { display: flex; }
     .modal-card { background: #ffffff; width: 100%; max-width: 680px; max-height: 100%; overflow-y: auto; border-radius: 20px; padding: 16px; }
     .roster-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
@@ -1228,21 +1251,41 @@
           || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
           || (window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches);
         if (!standalone) return;
-        document.documentElement.classList.add("pwa-standalone");
-        document.body && document.body.classList.add("pwa-standalone");
 
-        // 強制淺色狀態列
+        document.documentElement.classList.add("pwa-standalone");
+        if (document.body) document.body.classList.add("pwa-standalone");
+
+        // theme-color 淺色；status bar 用 black-translucent 以取得正確 safe-area
         document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.setAttribute("content", "#f1f5f9"));
         const sb = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
         if (sb) sb.setAttribute("content", "default");
 
-        // 直接寫 inline style，避免舊 CSS cache
-        const applyInset = () => {
-          const inset = (getComputedStyle(document.documentElement).getPropertyValue("--safe-top") || "").trim()
-            || "env(safe-area-inset-top, 0px)";
+        function measureSafeTop() {
+          // 用探測元素讀取 env(safe-area-inset-top) 的實際像素
+          const probe = document.createElement("div");
+          probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none;";
+          document.body.appendChild(probe);
+          let h = probe.getBoundingClientRect().height || 0;
+          probe.remove();
+          // iOS 有時回 0：依螢幕比例估 notch / Dynamic Island
+          if (h < 20 && window.screen) {
+            const ratio = window.screen.height / Math.max(window.screen.width, 1);
+            const shortSide = Math.min(window.screen.width, window.screen.height);
+            if (ratio > 2.0 && shortSide >= 390) h = 59;      // Dynamic Island 機型
+            else if (ratio > 1.9) h = 47;                      // 舊劉海
+            else h = 20;                                       // 無劉海
+          }
+          return Math.round(h);
+        }
+
+        function applyInset() {
+          const h = measureSafeTop();
+          document.documentElement.style.setProperty("--safe-top", h + "px");
+          document.documentElement.style.setProperty("--measured-safe-top", h + "px");
+
           const mapEl = document.getElementById("map");
           if (mapEl) {
-            mapEl.style.setProperty("top", "env(safe-area-inset-top, 0px)", "important");
+            mapEl.style.setProperty("top", h + "px", "important");
             mapEl.style.setProperty("bottom", "0px", "important");
             mapEl.style.setProperty("height", "auto", "important");
           }
@@ -1253,19 +1296,31 @@
             fill.style.top = "0";
             fill.style.left = "0";
             fill.style.right = "0";
-            fill.style.setProperty("height", "env(safe-area-inset-top, 0px)", "important");
+            fill.style.height = h + "px";
             fill.style.background = "#f1f5f9";
             fill.style.zIndex = "99999";
             fill.style.pointerEvents = "none";
+            // 淺色底 + black-translucent 時系統圖示偏白：加一層微暗讓時間可讀
+            // 改用接近白的實色，並靠 theme 讓圖示可讀
+            fill.style.boxShadow = "none";
           }
-          try { if (typeof map !== "undefined" && map) map.invalidateSize({ pan: false }); } catch (_) {}
-        };
+          try {
+            if (typeof map !== "undefined" && map && map.invalidateSize) {
+              map.invalidateSize({ pan: false });
+            }
+          } catch (_) {}
+        }
+
         applyInset();
-        setTimeout(applyInset, 100);
-        setTimeout(applyInset, 400);
-        setTimeout(applyInset, 1000);
+        setTimeout(applyInset, 50);
+        setTimeout(applyInset, 200);
+        setTimeout(applyInset, 500);
+        setTimeout(applyInset, 1200);
         window.addEventListener("resize", applyInset, { passive: true });
-        window.addEventListener("orientationchange", () => setTimeout(applyInset, 300), { passive: true });
+        window.addEventListener("orientationchange", function() {
+          setTimeout(applyInset, 300);
+          setTimeout(applyInset, 800);
+        }, { passive: true });
       } catch (_) {}
     })();
 
