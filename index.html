@@ -406,7 +406,6 @@
     <div class="brand-card" style="padding:8px 12px;">
       <div class="brand-header-row">
         <div class="brand-title">🏔️ 山遊誌</div>
-        <span class="sunset-pill" id="top-sunset-pill">🌇 日落 --:--</span>
       </div>
     </div>
 
@@ -558,6 +557,12 @@
         <span><i class="legend-line" style="background:#dc2626;"></i>經典路線</span>
         <input type="checkbox" id="toggle-challenge" checked onchange="syncLayers()" />
       </label>
+    </div>
+
+    <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-light); font-size:10.5px; color:#64748b; line-height:1.5;">
+      <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v4.2</div>
+      <div>由 Scott 建立</div>
+      <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、海拔數據、交通及補給資訊僅供參考，不一定完全準確；行山前請核實最新天氣、封路及安全狀況。</div>
     </div>
   </div>
 
@@ -1053,56 +1058,55 @@
       canvas.height = 512;
       const ctx = canvas.getContext("2d");
 
-      ctx.fillStyle = "#f7f4eb";
+      // 柔和晨曦暖底＋深墨「山」字輪廓與山脊線條
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, 512);
+      bgGrad.addColorStop(0, "#0f172a");
+      bgGrad.addColorStop(1, "#1e293b");
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, 512, 512);
 
-      const grad = ctx.createRadialGradient(256, 320, 30, 256, 300, 230);
-      grad.addColorStop(0, "rgba(30, 41, 59, 0.14)");
-      grad.addColorStop(1, "rgba(30, 41, 59, 0)");
-      ctx.fillStyle = grad;
+      // 背後柔和山峰剪影層
+      ctx.fillStyle = "rgba(16, 185, 129, 0.14)";
       ctx.beginPath();
-      ctx.moveTo(40, 420);
-      ctx.quadraticCurveTo(170, 230, 260, 250);
-      ctx.quadraticCurveTo(350, 210, 475, 420);
+      ctx.moveTo(30, 410);
+      ctx.lineTo(155, 220);
+      ctx.lineTo(256, 315);
+      ctx.lineTo(365, 185);
+      ctx.lineTo(482, 410);
       ctx.closePath();
       ctx.fill();
 
+      // 俐落現代「山」字主結構（中峰最高、左右兩峰＋底部橫樑）
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 34;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
-      function drawBrushStroke(points, startW, endW, alpha = 0.94) {
-        for (let i = 0; i < points.length - 1; i++) {
-          const t = i / (points.length - 1);
-          const w = startW * (1 - t) + endW * t;
-          ctx.beginPath();
-          ctx.moveTo(points[i][0], points[i][1]);
-          ctx.lineTo(points[i + 1][0], points[i + 1][1]);
-          ctx.strokeStyle = `rgba(18, 22, 26, ${alpha})`;
-          ctx.lineWidth = w;
-          ctx.stroke();
-        }
-      }
-
-      drawBrushStroke([[256, 108], [254, 190], [255, 290], [255, 378]], 36, 28, 0.96);
-      drawBrushStroke([[138, 212], [135, 295], [132, 372], [142, 384], [245, 376], [375, 366]], 32, 26, 0.93);
-      drawBrushStroke([[382, 198], [380, 285], [376, 396]], 34, 20, 0.92);
-
-      ctx.strokeStyle = "rgba(247, 244, 235, 0.45)";
-      ctx.lineWidth = 2.5;
+      // 中央主峰豎筆
       ctx.beginPath();
-      ctx.moveTo(251, 130); ctx.lineTo(251, 350);
-      ctx.moveTo(132, 230); ctx.lineTo(130, 365);
+      ctx.moveTo(256, 112);
+      ctx.lineTo(256, 388);
       ctx.stroke();
 
-      ctx.fillStyle = "#b91c1c";
-      ctx.fillRect(398, 395, 52, 52);
-      ctx.strokeStyle = "#f7f4eb";
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(402, 399, 44, 44);
-      ctx.fillStyle = "#f7f4eb";
-      ctx.font = "bold 16px -apple-system, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("山遊", 424, 428);
+      // 左側山峰豎筆
+      ctx.beginPath();
+      ctx.moveTo(126, 206);
+      ctx.lineTo(126, 388);
+      ctx.stroke();
+
+      // 右側山峰豎筆
+      ctx.beginPath();
+      ctx.moveTo(386, 206);
+      ctx.lineTo(386, 388);
+      ctx.stroke();
+
+      // 底部山腳橫樑（翡翠綠點綴）
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 34;
+      ctx.beginPath();
+      ctx.moveTo(126, 388);
+      ctx.lineTo(386, 388);
+      ctx.stroke();
 
       const dataUrl = canvas.toDataURL("image/png");
       document.getElementById("apple-touch-icon").href = dataUrl;
@@ -1141,9 +1145,11 @@
     });
 
     let appMode = localStorage.getItem('hk_atlas_mode') || 'hk';
-    let savedModeViewports = JSON.parse(localStorage.getItem('hk_atlas_viewports') || 'null') || {
-      hk: { center: [22.345, 114.145], zoom: 11 },
-      jp: { center: [36.5, 138.0], zoom: 5 }
+    const HK_DEFAULT_VP = { center: [22.3529, 114.1869], zoom: 12 }; // 獅子山附近（適中視野）
+    const JP_DEFAULT_VP = { center: [35.3606, 138.7274], zoom: 7 };  // 富士山附近（適中視野）
+    let savedModeViewports = {
+      hk: Object.assign({}, HK_DEFAULT_VP),
+      jp: Object.assign({}, JP_DEFAULT_VP)
     };
 
     const STORAGE_KEY = "hk_hiking_atlas_v3";
@@ -1252,7 +1258,7 @@
     /**
      * 2. 初始化地圖、香港地政總署底圖及日本國土地理院底圖
      */
-    const initialVp = (() => {
+    const _unusedInitialVp = (() => {
       const vp = savedModeViewports[appMode];
       if (appMode === "hk") {
         if (vp && vp.center && vp.center[0] >= 22.1 && vp.center[0] <= 22.62 && vp.center[1] >= 113.8 && vp.center[1] <= 114.5) return vp;
@@ -1262,9 +1268,10 @@
         return { center: [36.5, 138.0], zoom: 5 };
       }
     })();
+    const bootVp = appMode === "jp" ? JP_DEFAULT_VP : HK_DEFAULT_VP;
     const map = L.map("map", {
-      center: initialVp.center,
-      zoom: initialVp.zoom,
+      center: bootVp.center,
+      zoom: bootVp.zoom,
       minZoom: appMode === "jp" ? 4 : 10,
       maxZoom: 18,
       zoomControl: false
@@ -2041,9 +2048,9 @@
 
     function resetModeViewport() {
       if (appMode === "jp") {
-        map.setView([36.5, 138.0], 5);
+        map.setView(JP_DEFAULT_VP.center, JP_DEFAULT_VP.zoom);
       } else {
-        map.setView([22.345, 114.145], 11);
+        map.setView(HK_DEFAULT_VP.center, HK_DEFAULT_VP.zoom);
       }
     }
 
@@ -4080,8 +4087,6 @@
       const plannerBtn = document.getElementById("planner-toggle-btn-desk");
       if (plannerBtn) plannerBtn.style.display = isJp ? "none" : "";
 
-      const sunsetPill = document.getElementById("top-sunset-pill");
-      if (sunsetPill) sunsetPill.style.display = isJp ? "none" : "";
 
       document.querySelectorAll("[data-mode-hk]").forEach(el => {
         el.style.display = isJp ? "none" : "";
@@ -4101,37 +4106,34 @@
         try { selectedRouteLayer && selectedRouteLayer.clearLayers(); } catch (_) {}
         try { map.setMinZoom(4); map.setMaxZoom(18); } catch (_) {}
         try { updateBasemapOptionsForMode(); } catch (e) {}
+        try { map.setView(JP_DEFAULT_VP.center, JP_DEFAULT_VP.zoom, { animate: false }); } catch (_) {}
         renderJapanLayers();
-        let vp = savedModeViewports.jp || { center: [36.5, 138.0], zoom: 5 };
-        if (!vp.center || !isValidJpCoord(vp.center[0], vp.center[1])) {
-          vp = { center: [36.5, 138.0], zoom: 5 };
-        }
-        try { map.setView(vp.center, Math.max(4, vp.zoom || 5), { animate: false }); } catch (_) {}
       } else {
         clearJapanLayersFromMap();
-        let vp = savedModeViewports.hk || { center: [22.345, 114.145], zoom: 11 };
-        if (!vp.center || !isValidHkCoord(vp.center[0], vp.center[1])) {
-          vp = { center: [22.345, 114.145], zoom: 11 };
-          savedModeViewports.hk = vp;
-        }
         try {
           map.setMinZoom(10);
           map.setMaxZoom(18);
-          map.setView(vp.center, Math.max(10, vp.zoom || 11), { animate: false });
         } catch (_) {}
         try { updateBasemapOptionsForMode(); } catch (e) {}
         try {
-          ensurePlannerLayersOnMap();
+          map.setView(HK_DEFAULT_VP.center, HK_DEFAULT_VP.zoom, { animate: false });
+        } catch (_) {}
+        try {
           renderAllLayers();
           syncLayers();
+          ensurePlannerLayersOnMap();
           renderVisibleGpxTracks();
           if (plannedPoints.length >= 2) updatePlannerUI();
         } catch (e) {}
       }
+      try { map.invalidateSize({ pan: false }); } catch (_) {}
       setTimeout(() => {
-        try { map.invalidateSize(); } catch (_) {}
+        try { map.invalidateSize({ pan: false }); } catch (_) {}
+      }, 120);
+      setTimeout(() => {
+        try { map.invalidateSize({ pan: false }); } catch (_) {}
         isSwitchingMode = false;
-      }, 250);
+      }, 320);
       try { updateDashboard(); } catch (_) {}
     }
 
