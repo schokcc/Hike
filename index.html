@@ -654,7 +654,7 @@
         <input type="checkbox" id="toggle-country" onchange="syncLayers()" />
       </label>
       <label class="toggle-row">
-        <span><i class="legend-line" style="background:#dc2626;"></i>經典路線</span>
+        <span><i class="legend-line" style="background:#dc2626;"></i>其他路線</span>
         <input type="checkbox" id="toggle-challenge" checked onchange="syncLayers()" />
       </label>
     </div>
@@ -859,7 +859,7 @@
       </div>
       <input type="text" id="global-search-input" class="note-input" style="font-size:14px; padding:10px 12px;" placeholder="輸入山峰、標高柱、路線或日本名山／城／温泉..." oninput="runGlobalQuickSearch(this.value)" />
       <div id="global-search-results" style="max-height:55dvh; overflow-y:auto; margin-top:10px; display:grid; gap:6px;">
-        <div style="font-size:12px; color:#64748b; padding:8px;">輸入關鍵字即時搜尋香港百登、210 標高柱、遠足徑、經典路線及日本 501 個地點...</div>
+        <div style="font-size:12px; color:#64748b; padding:8px;">輸入關鍵字即時搜尋香港百登、210 標高柱、遠足徑、其他路線及日本 501 個地點...</div>
       </div>
     </div>
   </div>
@@ -902,7 +902,7 @@
         <button class="btn btn-primary" id="roster-tab-hk100" onclick="switchRosterTab('hk100')" style="flex:1; min-width:70px; justify-content:center; padding:7px 6px;">香港百登</button>
         <button class="btn" id="roster-tab-trig" onclick="switchRosterTab('trig')" style="flex:1; min-width:70px; justify-content:center; padding:7px 6px;">標高柱</button>
         <button class="btn" id="roster-tab-jp" onclick="switchRosterTab('jp')" style="flex:1; min-width:70px; justify-content:center; padding:7px 6px;">日本</button>
-        <button class="btn" id="roster-tab-challenge" onclick="switchRosterTab('challenge')" style="flex:1; min-width:70px; justify-content:center; padding:7px 6px;">經典路線</button>
+        <button class="btn" id="roster-tab-challenge" onclick="switchRosterTab('challenge')" style="flex:1; min-width:70px; justify-content:center; padding:7px 6px;">其他路線</button>
         <button class="btn" id="roster-tab-trail" onclick="switchRosterTab('trail')" style="flex:1; min-width:70px; justify-content:center; padding:7px 6px;">遠足古道</button>
         <button class="btn" id="roster-tab-gpx" onclick="switchRosterTab('gpx')" style="flex:1; min-width:70px; justify-content:center; padding:7px 6px;">軌跡/備份</button>
       </div>
@@ -990,7 +990,7 @@
         </div>
       </div>
 
-      <!-- 經典路線頁 -->
+      <!-- 其他路線頁 -->
       <div id="roster-page-challenge" style="display:none;">
         <div id="progress-banner-challenge" class="roster-progress-banner"></div>
         <div class="roster-controls">
@@ -1794,16 +1794,28 @@
 
     async function loadDatabases() {
       await tryRecoverFromIdbIfEmpty();
-      HK100_DATA = await fetchFirstAvailable(["./hk100_peaks_v2_clean.json", "./hk100_peaks_v2.json", "./hk100_peaks.json"]);
-      PEAKS_DATA = await fetchFirstAvailable(["./peaks_v2_clean.json", "./peaks_v2.json", "./peaks.json"]);
-      TRAILS_4_DATA = await fetchFirstAvailable(["./trails_4_v3.json", "./trails_4_v2.json", "./trails_4.json"]);
-      CHALLENGE_DATA = await fetchFirstAvailable(["./challenge_routes_v4.json", "./challenge_routes_v3.json", "./challenge_routes_v2.json", "./challenge_routes.json"]);
-      SEASONAL_DATA = await fetchFirstAvailable(["./seasonal_spots.json"]);
-      JAPAN_PEAKS = await fetchFirstAvailable(["./japan_300_peaks.json"]) || [];
-      const rawJpLayers = await fetchFirstAvailable(["./japan_layers.json"]) || {};
+      // 並行載入獨立 JSON，縮短首屏等待
+      const [
+        hk100, peaks, trails4, challenge, seasonal, jpPeaks, rawJpLayers, rawPosts
+      ] = await Promise.all([
+        fetchFirstAvailable(["./hk100_peaks_v2_clean.json", "./hk100_peaks_v2.json", "./hk100_peaks.json"]),
+        fetchFirstAvailable(["./peaks_v2_clean.json", "./peaks_v2.json", "./peaks.json"]),
+        fetchFirstAvailable(["./trails_4_v3.json", "./trails_4_v2.json", "./trails_4.json"]),
+        fetchFirstAvailable(["./challenge_routes_v4.json", "./challenge_routes_v3.json", "./challenge_routes_v2.json", "./challenge_routes.json"]),
+        fetchFirstAvailable(["./seasonal_spots.json"]),
+        fetchFirstAvailable(["./japan_300_peaks.json"]),
+        fetchFirstAvailable(["./japan_layers.json"]),
+        fetchFirstAvailable(["./distance_posts_clean.json", "./distance_posts.json"])
+      ]);
+      HK100_DATA = hk100 || [];
+      PEAKS_DATA = peaks || [];
+      TRAILS_4_DATA = trails4 || [];
+      CHALLENGE_DATA = challenge || [];
+      SEASONAL_DATA = seasonal || [];
+      JAPAN_PEAKS = jpPeaks || [];
       JAPAN_LAYERS = {};
       JP_ALLOWED_CATS.forEach(lid => {
-        if (rawJpLayers[lid]) {
+        if (rawJpLayers && rawJpLayers[lid]) {
           const items = (rawJpLayers[lid].items || []).map(it => {
             if (lid === "shiro" || lid === "onsen") {
               const copy = Object.assign({}, it);
@@ -1816,12 +1828,10 @@
         }
       });
 
-      const rawPosts = await fetchFirstAvailable(["./distance_posts_clean.json", "./distance_posts.json"]);
-
       HK100_DATA.forEach(h => { h.region = cleanRegionLabel(h.region); });
       PEAKS_DATA.forEach(p => { p.region = cleanRegionLabel(p.region); });
 
-      POSTS_DATA = rawPosts.filter(p =>
+      POSTS_DATA = (rawPosts || []).filter(p =>
         !String(p.trailId || "").startsWith("mb_") &&
         !String(p.id || "").startsWith("BW") &&
         !String(p.id || "").startsWith("LX") &&
@@ -2941,11 +2951,11 @@
 
       document.getElementById("sheet-title").textContent = rt.section || rt.name;
       const badgeEl = document.getElementById("sheet-badge");
-      badgeEl.textContent = rt.trailName || rt.category || "經典路線";
+      badgeEl.textContent = rt.trailName || rt.category || "其他路線";
       badgeEl.className = "peak-badge";
       document.getElementById("sheet-subtitle").textContent = rType === "trail"
         ? (rt.trailGroup === "ancient" ? "香港歷史古道" : "官方遠足徑 / 郊遊徑")
-        : "香港經典路線";
+        : "香港其他路線";
 
       const grid = document.getElementById("meta-grid-container");
       grid.className = "meta-grid";
@@ -3467,7 +3477,7 @@
       const kw = (rawKw || "").trim().toLowerCase();
       const box = document.getElementById("global-search-results");
       if (!kw) {
-        box.innerHTML = `<div style="font-size:12px; color:#64748b; padding:8px;">輸入關鍵字即時搜尋香港百登、210 標高柱、遠足徑、經典路線及日本 501 個地點...</div>`;
+        box.innerHTML = `<div style="font-size:12px; color:#64748b; padding:8px;">輸入關鍵字即時搜尋香港百登、210 標高柱、遠足徑、其他路線及日本 501 個地點...</div>`;
         return;
       }
 
@@ -3486,7 +3496,7 @@
       });
       CHALLENGE_DATA.forEach(ch => {
         if ((ch.name || "").toLowerCase().includes(kw)) {
-          hits.push({ tag: "🔥 經典路線", title: ch.name, sub: `${ch.distKm} km · ↑${ch.elevGain || 0}m`, action: () => { ensureMode("hk"); openRouteSheet(ch, "challenge"); } });
+          hits.push({ tag: "🔥 其他路線", title: ch.name, sub: `${ch.distKm} km · ↑${ch.elevGain || 0}m`, action: () => { ensureMode("hk"); openRouteSheet(ch, "challenge"); } });
         }
       });
       TRAILS_4_DATA.forEach(tr => {
@@ -3634,7 +3644,7 @@
     }
 
     /**
-     * 14. 名冊總表（香港百登 / 標高柱 / 日本獨立 5 子分頁 / 經典路線 / 遠足古道 / 軌跡與備份）
+     * 14. 名冊總表（香港百登 / 標高柱 / 日本獨立 5 子分頁 / 其他路線 / 遠足古道 / 軌跡與備份）
      */
     let currentRosterTab = "hk100";
     let currentJapanSubtab = "hyaku";
@@ -3731,7 +3741,7 @@
         hk100: "📋 香港百登（100座）",
         trig: "📐 全港標高柱（210座）",
         jp: "🇯🇵 日本名山・百名城・名湯清單",
-        challenge: "🔥 經典挑戰路線",
+        challenge: "🔥 其他路線",
         trail: "🥾 遠足徑與歷史古道",
         gpx: "📁 我的軌跡與資料備份"
       };
@@ -3871,7 +3881,7 @@
 
     function renderChallengeRoster() {
       const doneCh = CHALLENGE_DATA.filter(c => appState.completedChallenges.includes(c.id)).length;
-      renderProgressBanner("progress-banner-challenge", "🔥 經典挑戰路線進度", doneCh, CHALLENGE_DATA.length || 14);
+      renderProgressBanner("progress-banner-challenge", "🔥 其他路線進度", doneCh, CHALLENGE_DATA.length || 14);
       const st = document.getElementById("challenge-roster-status")?.value || "all";
       const sort = document.getElementById("challenge-roster-sort")?.value || "dist_desc";
       let list = CHALLENGE_DATA.filter(ch => {
