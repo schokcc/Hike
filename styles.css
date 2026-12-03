@@ -53,7 +53,7 @@ html, body {
   overscroll-behavior: none;
   background: var(--map-bg);
   color: var(--text-main);
-  font-family: "Noto Sans TC", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang HK", "Microsoft JhengHei", sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Hiragino Sans", "Microsoft JhengHei", "Noto Sans CJK TC", "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -76,7 +76,7 @@ label.btn:focus-within {
   outline-offset: 2px;
 }
 
-/* ========== iOS PWA Standalone：關閉 backdrop-filter 並以單一 #status-bar-fill 佔位 ========== */
+/* ========== iOS PWA Standalone：關閉 backdrop-filter 並保留深色按鈕對比度 ========== */
 @media all and (display-mode: standalone),
        all and (display-mode: fullscreen) {
   *, *::before, *::after {
@@ -92,8 +92,28 @@ label.btn:focus-within {
     min-height: var(--safe-top) !important;
     background: #f1f5f9 !important;
   }
-  .brand-logo-btn, .btn, .layer-panel, .desktop-filter-bar, .map-ctrl-group, .map-ctrl-single {
+  .brand-logo-btn,
+  .btn:not(.btn-primary):not(.btn-active-mode):not(.btn-loc-sos),
+  .layer-panel,
+  .desktop-filter-bar,
+  .map-ctrl-group,
+  .map-ctrl-single {
     background: #ffffff !important;
+  }
+  .btn.btn-primary {
+    background: var(--pine-900) !important;
+    color: #ffffff !important;
+    border-color: var(--pine-900) !important;
+  }
+  .btn.btn-active-mode {
+    background: var(--accent-sky) !important;
+    color: #ffffff !important;
+    border-color: var(--accent-sky) !important;
+  }
+  .btn.btn-loc-sos {
+    background: #eff6ff !important;
+    color: #1d4ed8 !important;
+    border-color: #bfdbfe !important;
   }
   #pwa-install-box {
     display: none !important;
@@ -120,12 +140,30 @@ html.pwa-standalone #status-bar-fill {
 }
 
 html.pwa-standalone .brand-logo-btn,
-html.pwa-standalone .btn,
+html.pwa-standalone .btn:not(.btn-primary):not(.btn-active-mode):not(.btn-loc-sos),
 html.pwa-standalone .layer-panel,
 html.pwa-standalone .desktop-filter-bar,
 html.pwa-standalone .map-ctrl-group,
 html.pwa-standalone .map-ctrl-single {
   background: #ffffff !important;
+}
+
+html.pwa-standalone .btn.btn-primary {
+  background: var(--pine-900) !important;
+  color: #ffffff !important;
+  border-color: var(--pine-900) !important;
+}
+
+html.pwa-standalone .btn.btn-active-mode {
+  background: var(--accent-sky) !important;
+  color: #ffffff !important;
+  border-color: var(--accent-sky) !important;
+}
+
+html.pwa-standalone .btn.btn-loc-sos {
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+  border-color: #bfdbfe !important;
 }
 
 html.pwa-standalone #pwa-install-box {
@@ -439,21 +477,123 @@ body.mode-jp .brand-logo-btn {
   transform: scale(0.94);
 }
 
-/* 右下角小國旗模式切換鍵 */
+/* 右下角小國旗模式切換鍵（以向量 SVG 旗幟取代系統 Emoji，跨 Windows/macOS/iOS 完美顯示） */
 .map-flag-btn {
   width: 40px;
   height: 40px;
+  padding: 3px;
   border-radius: 50%;
-  font-size: 20px;
-  line-height: 1;
-  border: 2px solid var(--border-light);
+  border: 2px solid #ffffff;
   background: var(--surface);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-md), 0 0 0 1px var(--border-strong);
+  overflow: hidden;
+}
+
+.map-flag-btn .flag-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border-radius: 50%;
 }
 
 body.mode-jp .map-flag-btn {
-  border-color: rgba(185, 28, 28, 0.45);
-  box-shadow: 0 6px 16px rgba(185, 28, 28, 0.22);
+  border-color: #ffffff;
+  box-shadow: 0 6px 16px rgba(185, 28, 28, 0.28), 0 0 0 1.5px rgba(185, 28, 28, 0.45);
+}
+
+/* 首次載入輕量狀態膠囊 */
+.boot-loading-pill {
+  position: fixed;
+  top: calc(var(--safe-top) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2400;
+  background: rgba(13, 36, 27, 0.92);
+  color: #f8fafc;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 99px;
+  box-shadow: var(--shadow-md);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.boot-loading-pill.hidden {
+  opacity: 0;
+  transform: translate(-50%, -8px);
+}
+
+.boot-spinner {
+  width: 12px;
+  height: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #34d399;
+  border-radius: 50%;
+  animation: bootSpin 0.75s linear infinite;
+}
+
+@keyframes bootSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* 想去清單（收藏）按鈕與標記 */
+.quick-link-pill.wish-active {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f59e0b;
+}
+
+.wish-star-inline {
+  color: #d97706;
+  font-size: 11.5px;
+  margin-left: 3px;
+}
+
+.hk100-marker.wishlisted,
+.trig-marker.wishlisted {
+  box-shadow: 0 0 0 2.5px #fbbf24, 0 3px 9px rgba(13, 36, 27, 0.4);
+}
+
+/* 快捷搜尋熱門／想去捷徑膠囊 */
+.qs-section-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-sub);
+  margin: 4px 0 6px;
+}
+
+.qs-quick-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.qs-pick-chip {
+  border: 1px solid var(--border-light);
+  background: var(--surface-muted);
+  color: var(--text-main);
+  padding: 5px 10px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.qs-pick-chip:hover {
+  background: var(--surface-subtle);
+  border-color: var(--accent-emerald);
+}
+
+.qs-pick-chip.wish {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
 }
 
 /* ========== 非阻塞 Toast 通知 ========== */

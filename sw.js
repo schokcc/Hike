@@ -1,7 +1,9 @@
-const CACHE_NAME = 'hk-trail-atlas-offline-v53';
+const CACHE_NAME = 'hk-trail-atlas-offline-v54';
 const TILE_CACHE = 'hk-tiles-v1';
 const TILE_LIMIT = 450;
 
+// 僅預先快取首屏必備輕量資源（約 500 KB），其餘按需載入的資料集（郊遊徑、標高柱、標距柱、日本、連走路網）
+// 將於首次使用時由下方 SWR 策略自動寫入離線快取，避免首次開啟搶佔地圖圖磚頻寬
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,14 +11,9 @@ const CORE_ASSETS = [
   './app.js',
   './manifest.json',
   './hk100_peaks_v2_clean.json',
-  './peaks_v2_clean.json',
-  './trails_4_v3.json',
+  './trails_core.json',
   './challenge_routes_v4.json',
   './seasonal_spots.json',
-  './distance_posts_clean.json',
-  './osm_routing_graph.json',
-  './japan_layers.json',
-  './icon-512.png',
   './icon-192.png',
   './apple-touch-icon.png',
   './brand-icon.png'

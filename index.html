@@ -21,14 +21,13 @@
   <link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png" />
   <link rel="manifest" href="./manifest.json" />
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;800&display=swap" />
+  <link rel="preconnect" href="https://unpkg.com" crossorigin />
+  <link rel="preconnect" href="https://mapapi.geodata.gov.hk" crossorigin />
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="./styles.css?v=53" />
+  <link rel="stylesheet" href="./styles.css?v=54" />
 </head>
 <body>
   <div id="status-bar-fill" aria-hidden="true"></div>
@@ -37,6 +36,12 @@
   <!-- 離線狀態即時提示 -->
   <div id="offline-banner" class="offline-banner" role="status" aria-live="polite">
     <span>📡 離線模式：已切換至本機山峰與快取圖資</span>
+  </div>
+
+  <!-- 首次載入輕量狀態膠囊（首屏渲染完成即自動隱藏） -->
+  <div id="boot-loading-pill" class="boot-loading-pill" role="status" aria-live="polite">
+    <span class="boot-spinner" aria-hidden="true"></span>
+    <span>載入山野圖資中...</span>
   </div>
 
   <!-- 非阻塞通知 Toast 容器 -->
@@ -65,17 +70,19 @@
       </div>
     </header>
 
-    <!-- 右下地圖控制組（縮放 + 重置視角 + 國旗模式切換鈕） -->
+    <!-- 右下地圖控制組（縮放 + 重置視角 + SVG 國旗模式切換鈕） -->
     <div class="map-quick-controls" aria-label="地圖控制與地區切換">
       <div class="map-ctrl-group">
         <button type="button" class="map-ctrl-btn" id="btn-zoom-in" onclick="map.zoomIn()" title="放大地圖" aria-label="放大地圖">＋</button>
         <button type="button" class="map-ctrl-btn" id="btn-zoom-out" onclick="map.zoomOut()" title="縮小地圖" aria-label="縮小地圖">－</button>
       </div>
       <button type="button" class="map-ctrl-single" id="btn-reset-view" onclick="resetModeViewport()" title="重置地圖視角" aria-label="重置地圖視角">🎯</button>
-      <button type="button" class="map-ctrl-single map-flag-btn" id="btn-mode-flag" onclick="toggleAppMode()" title="切換至日本模式" aria-label="切換香港或日本模式">🇯🇵</button>
+      <button type="button" class="map-ctrl-single map-flag-btn" id="btn-mode-flag" onclick="toggleAppMode()" title="切換至日本模式" aria-label="切換至日本模式">
+        <svg class="flag-svg" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="18" fill="#ffffff"/><circle cx="18" cy="18" r="8.5" fill="#bc002d"/></svg>
+      </button>
     </div>
 
-    <!-- 連走行程規劃懸浮面板（升級版：搜山加入、步速切換、反轉方向、摺疊模式、移除不準確爬升） -->
+    <!-- 連走行程規劃懸浮面板（升級版：搜山加入、步速切換、反轉方向、一鍵全覽、摺疊模式） -->
     <section class="planner-bar" id="planner-bar" aria-label="自訂山徑連走規劃器">
       <div class="planner-header">
         <div style="min-width:0; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -83,6 +90,7 @@
           <span class="planner-mini-summary" id="planner-mini-summary">0 點 · 0.0 km</span>
         </div>
         <div class="planner-head-actions">
+          <button type="button" class="planner-icon-btn" onclick="fitPlannerRouteBounds()" title="縮放檢視整條連走路線" aria-label="縮放檢視整條連走路線">🎯</button>
           <button type="button" class="planner-icon-btn" id="planner-collapse-btn" onclick="togglePlannerCollapse()" title="收合／展開規劃面板" aria-label="收合或展開規劃面板">▾</button>
           <button type="button" class="planner-icon-btn" onclick="togglePlannerMode()" title="關閉連走規劃" aria-label="關閉連走規劃">✕</button>
         </div>
@@ -227,7 +235,7 @@
       </div>
 
       <div class="layer-footer">
-        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.2</div>
+        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.4</div>
         <div>由 Scott 建立</div>
         <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、交通及補給資訊僅供參考，行山前請核實最新天氣、封路及安全狀況。</div>
       </div>
@@ -236,6 +244,7 @@
     <!-- 桌面版底部多維度篩選列 -->
     <div class="desktop-filter-bar" data-mode-hk id="desktop-filter-bar" role="region" aria-label="地圖路線與山峰篩選">
       <button type="button" class="filter-chip active" data-filter="all" onclick="setDiffFilter('all')">全部</button>
+      <button type="button" class="filter-chip" data-filter="wishlist" onclick="setDiffFilter('wishlist')">⭐ 想去</button>
       <button type="button" class="filter-chip" data-filter="unclimbed" onclick="setDiffFilter('unclimbed')">未登頂</button>
       <button type="button" class="filter-chip" data-filter="completed" onclick="setDiffFilter('completed')">已登頂</button>
       <button type="button" class="filter-chip" data-filter="easy" onclick="setDiffFilter('easy')">易行 (1-2★)</button>
@@ -301,9 +310,10 @@
         </div>
       </div>
 
-      <div class="layer-section-title">登頂狀態與體能難度（難度僅篩選路線）</div>
+      <div class="layer-section-title">登頂狀態、想去清單與體能難度（難度僅篩選路線）</div>
       <div class="chip-grid" id="m-diff-chips">
         <button type="button" class="m-chip active" data-val="all" onclick="setDiffFilter('all')">全部顯示</button>
+        <button type="button" class="m-chip" data-val="wishlist" onclick="setDiffFilter('wishlist')">⭐ 想去清單</button>
         <button type="button" class="m-chip" data-val="unclimbed" onclick="setDiffFilter('unclimbed')">未登頂</button>
         <button type="button" class="m-chip" data-val="completed" onclick="setDiffFilter('completed')">已登頂</button>
         <button type="button" class="m-chip" data-val="easy" onclick="setDiffFilter('easy')">易行 (1-2★)</button>
@@ -512,6 +522,7 @@
           </select>
           <select id="roster-status" class="filter-select" onchange="renderRosterTable()">
             <option value="all">全部狀態</option>
+            <option value="wishlist">⭐ 想去清單</option>
             <option value="done">已登頂</option>
             <option value="undone">未登頂</option>
           </select>
@@ -556,6 +567,7 @@
           </select>
           <select id="trig-roster-status" class="filter-select" onchange="renderTrigRoster()">
             <option value="all">全部狀態</option>
+            <option value="wishlist">⭐ 想去清單</option>
             <option value="done">已登頂</option>
             <option value="undone">未登頂</option>
           </select>
@@ -584,6 +596,7 @@
           <input type="search" id="challenge-roster-search" placeholder="🔍 搜尋路線名稱..." class="filter-select" style="flex:1; min-width:120px;" oninput="debouncedRenderChallengeRoster()" />
           <select id="challenge-roster-status" class="filter-select" onchange="renderChallengeRoster()">
             <option value="all">全部狀態</option>
+            <option value="wishlist">⭐ 想去清單</option>
             <option value="done">已完成</option>
             <option value="undone">未完成</option>
           </select>
@@ -638,6 +651,7 @@
           </select>
           <select id="trail-roster-status" class="filter-select" onchange="renderTrailRoster()">
             <option value="all">全部狀態</option>
+            <option value="wishlist">⭐ 想去清單</option>
             <option value="done">已完成</option>
             <option value="undone">未完成</option>
           </select>
@@ -679,6 +693,7 @@
           <input type="search" id="jp-roster-search" placeholder="🔍 搜尋山名、城池、温泉或都道府縣..." class="filter-select" style="flex:1; min-width:140px;" oninput="debouncedRenderJapanRoster()" />
           <select id="jp-roster-status" class="filter-select" onchange="renderJapanRoster()">
             <option value="all">全部狀態</option>
+            <option value="wishlist">⭐ 想去清單</option>
             <option value="done">已到訪</option>
             <option value="undone">未到訪</option>
           </select>
@@ -702,7 +717,7 @@
 
       <!-- 我的軌跡與 JSON 備份還原頁 -->
       <div id="roster-page-gpx" style="display:none;">
-        <div style="font-size:12px;color:#4b5e55;margin-bottom:8px;">匯入的 GPX 會出現在此，亦可隨時匯出或還原所有登頂日期與筆記備份（本機已啟用 IndexedDB 雙重防丟失保護）。</div>
+        <div style="font-size:12px;color:#4b5e55;margin-bottom:8px;">匯入的 GPX 會出現在此，亦可隨時匯出或還原所有登頂日期、想去清單與筆記備份（本機已啟用 IndexedDB 雙重防丟失保護）。</div>
         <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
           <label class="btn" style="flex:1;justify-content:center;" for="gpx-input-modal">
             ＋ 匯入 GPX
@@ -734,6 +749,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="./app.js?v=53"></script>
+  <script src="./app.js?v=54"></script>
 </body>
 </html>
