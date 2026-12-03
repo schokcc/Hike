@@ -28,10 +28,16 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="./styles.css?v=52" />
+  <link rel="stylesheet" href="./styles.css?v=53" />
 </head>
 <body>
   <div id="status-bar-fill" aria-hidden="true"></div>
+  <h1 class="sr-only">山遊誌 Trail Journal · 香港・日本名山紀錄與連走規劃</h1>
+
+  <!-- 離線狀態即時提示 -->
+  <div id="offline-banner" class="offline-banner" role="status" aria-live="polite">
+    <span>📡 離線模式：已切換至本機山峰與快取圖資</span>
+  </div>
 
   <!-- 非阻塞通知 Toast 容器 -->
   <div id="toast-container" class="toast-container" role="status" aria-live="polite"></div>
@@ -39,26 +45,11 @@
   <main class="app-stage">
     <div id="map" role="application" aria-label="香港及日本山野互動地圖"></div>
 
-    <!-- 頂部懸浮狀態列 -->
+    <!-- 頂部懸浮狀態列（左上極簡純 Logo 徽章，點擊開啟個人足跡統計） -->
     <header class="top-bar">
-      <div class="brand-card" id="brand-card" role="button" tabindex="0" onclick="openRosterModal('stats')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRosterModal('stats');}" title="點擊開啟個人足跡統計與名冊">
-        <div class="brand-header-row">
-          <h1 class="brand-title">
-            <img src="./brand-icon.png" alt="山遊誌標誌" class="brand-logo" width="24" height="24" />
-            <span>山遊誌</span>
-          </h1>
-          <span class="mode-pill" id="brand-mode-pill">香港</span>
-        </div>
-        <div class="brand-progress-wrap">
-          <div class="progress-mini">
-            <span id="brand-progress-label">香港百登</span>
-            <strong id="brand-progress-count">0 / 100</strong>
-          </div>
-          <div class="progress-bar-bg">
-            <div class="progress-bar-fill" id="brand-progress-fill"></div>
-          </div>
-        </div>
-      </div>
+      <button type="button" class="brand-logo-btn" id="brand-logo-btn" onclick="openRosterModal('stats')" title="個人足跡統計與名冊" aria-label="開啟個人足跡統計與名冊">
+        <img src="./brand-icon.png" alt="山遊誌" class="brand-logo-img" width="36" height="36" />
+      </button>
 
       <div class="top-right-btns">
         <button type="button" class="btn" id="btn-quick-search" onclick="openQuickSearchModal()" title="全域快速搜尋（快捷鍵 / 或 Ctrl+K）" aria-label="全域快速搜尋">🔍 搜山<span class="kbd-hint">/</span></button>
@@ -67,7 +58,6 @@
 
         <button type="button" class="btn desktop-only" id="planner-toggle-btn-desk" onclick="togglePlannerMode()">🧭 連走規劃</button>
         <button type="button" class="btn desktop-only" id="btn-roster-desk" onclick="openRosterModal()">📋 名冊</button>
-        <button type="button" class="btn desktop-only" id="mode-toggle-btn" onclick="toggleAppMode()" title="切換香港／日本模式">🇯🇵 日本模式</button>
         <label class="btn btn-primary desktop-only" for="gpx-input-desk">
           📂 匯入 GPX
           <input id="gpx-input-desk" type="file" class="gpx-file-input" accept=".gpx,application/gpx+xml" style="display:none" />
@@ -75,38 +65,66 @@
       </div>
     </header>
 
-    <!-- 地圖縮放與視角控制 -->
-    <div class="map-quick-controls" aria-label="地圖縮放與視角控制">
+    <!-- 右下地圖控制組（縮放 + 重置視角 + 國旗模式切換鈕） -->
+    <div class="map-quick-controls" aria-label="地圖控制與地區切換">
       <div class="map-ctrl-group">
         <button type="button" class="map-ctrl-btn" id="btn-zoom-in" onclick="map.zoomIn()" title="放大地圖" aria-label="放大地圖">＋</button>
         <button type="button" class="map-ctrl-btn" id="btn-zoom-out" onclick="map.zoomOut()" title="縮小地圖" aria-label="縮小地圖">－</button>
       </div>
       <button type="button" class="map-ctrl-single" id="btn-reset-view" onclick="resetModeViewport()" title="重置地圖視角" aria-label="重置地圖視角">🎯</button>
+      <button type="button" class="map-ctrl-single map-flag-btn" id="btn-mode-flag" onclick="toggleAppMode()" title="切換至日本模式" aria-label="切換香港或日本模式">🇯🇵</button>
     </div>
 
-    <!-- 連走行程規劃懸浮面板 -->
+    <!-- 連走行程規劃懸浮面板（升級版：搜山加入、步速切換、反轉方向、摺疊模式、移除不準確爬升） -->
     <section class="planner-bar" id="planner-bar" aria-label="自訂山徑連走規劃器">
       <div class="planner-header">
-        <strong>🧭 連走規劃（點擊山峰、藍色路口或地圖任意點）</strong>
-        <button type="button" class="planner-close-btn" onclick="togglePlannerMode()" aria-label="關閉連走規劃">✕</button>
+        <div style="min-width:0; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <strong>🧭 連走規劃</strong>
+          <span class="planner-mini-summary" id="planner-mini-summary">0 點 · 0.0 km</span>
+        </div>
+        <div class="planner-head-actions">
+          <button type="button" class="planner-icon-btn" id="planner-collapse-btn" onclick="togglePlannerCollapse()" title="收合／展開規劃面板" aria-label="收合或展開規劃面板">▾</button>
+          <button type="button" class="planner-icon-btn" onclick="togglePlannerMode()" title="關閉連走規劃" aria-label="關閉連走規劃">✕</button>
+        </div>
       </div>
-      <div class="planner-list" id="planner-peaks-list">請在地圖上依序點擊 2 個或以上節點以規劃路線...</div>
-      <div class="planner-stats">
-        <span>距離：<strong id="plan-dist">0.0 km</strong></span>
-        <span title="依沿途地標與官方軌跡網格粗略估算">估算爬升：<strong id="plan-elev">0 m</strong></span>
-        <span>預計：<strong id="plan-time">0 分鐘</strong></span>
-      </div>
-      <div class="planner-btns">
-        <button type="button" class="p-btn" style="background:#475569; color:#fff;" onclick="undoPlannerPoint()">↩️ 復原</button>
-        <button type="button" class="p-btn" style="background:#0369a1; color:#fff;" onclick="mirrorPlannerOutAndBack()" title="原路折返至起點">🔄 折返</button>
-        <button type="button" class="p-btn" style="background:#334155; color:#fff;" onclick="clearPlanner()">清空</button>
-        <button type="button" class="p-btn" style="background:#d97706; color:#fff;" onclick="saveCurrentPlan()">💾 保存</button>
-        <button type="button" class="p-btn" style="background:#0284c7; color:#fff;" onclick="showPlannerDetail()">詳情</button>
-        <button type="button" class="p-btn" style="background:#059669; color:#fff;" onclick="exportPlannerGPX()">GPX</button>
-      </div>
-      <div class="saved-plans-box" id="saved-plans-container" style="display:none;">
-        <div style="font-weight:700; color:#93c5fd;">📌 已保存自訂連走（最多 5 條）</div>
-        <div id="saved-plans-list"></div>
+
+      <div class="planner-collapsible">
+        <div class="planner-search-wrap">
+          <input type="search" id="planner-search-input" class="planner-search-input" placeholder="＋ 搜尋山峰或標高柱直接加入連走（或點擊地圖）..." oninput="onPlannerSearchInput(this.value)" onfocus="onPlannerSearchInput(this.value)" autocomplete="off" />
+          <div class="planner-search-dropdown" id="planner-search-dropdown"></div>
+        </div>
+
+        <div class="planner-list" id="planner-peaks-list">請點擊地圖上的山峰、藍色路口，或在上方搜尋加入 2 個以上節點...</div>
+
+        <div class="planner-stats-row">
+          <span>距離：<strong id="plan-dist">0.0 km</strong></span>
+          <span>節點：<strong id="plan-count">0 個</strong></span>
+          <span>預計：<strong id="plan-time">0 分鐘</strong></span>
+        </div>
+
+        <div class="planner-pace-row">
+          <span>🚶 參考步速</span>
+          <div class="pace-pills" id="planner-pace-pills">
+            <button type="button" class="pace-pill" data-pace="2.5" onclick="setPlannerPace(2.5)">慢 2.5</button>
+            <button type="button" class="pace-pill active" data-pace="3.0" onclick="setPlannerPace(3.0)">標準 3.0</button>
+            <button type="button" class="pace-pill" data-pace="3.8" onclick="setPlannerPace(3.8)">快 3.8</button>
+          </div>
+        </div>
+
+        <div class="planner-btns">
+          <button type="button" class="p-btn" style="background:#475569; color:#fff;" onclick="undoPlannerPoint()">↩️ 復原</button>
+          <button type="button" class="p-btn" style="background:#0f766e; color:#fff;" onclick="reversePlannerPoints()" title="顛倒起終點方向">⇄ 反轉</button>
+          <button type="button" class="p-btn" style="background:#0369a1; color:#fff;" onclick="mirrorPlannerOutAndBack()" title="原路折返至起點">🔄 折返</button>
+          <button type="button" class="p-btn" style="background:#334155; color:#fff;" onclick="clearPlanner()">清空</button>
+          <button type="button" class="p-btn" style="background:#d97706; color:#fff;" onclick="saveCurrentPlan()">💾 保存</button>
+          <button type="button" class="p-btn" style="background:#0284c7; color:#fff; grid-column:span 2;" onclick="showPlannerDetail()">📋 分段詳情</button>
+          <button type="button" class="p-btn" style="background:#059669; color:#fff;" onclick="exportPlannerGPX()">📥 GPX</button>
+        </div>
+
+        <div class="saved-plans-box" id="saved-plans-container" style="display:none;">
+          <div style="font-weight:700; color:#93c5fd;">📌 已保存自訂連走（最多 5 條）</div>
+          <div id="saved-plans-list"></div>
+        </div>
       </div>
     </section>
 
@@ -201,10 +219,17 @@
         </label>
       </div>
 
+      <!-- PWA 加入主畫面引導（已加入主畫面成 App 後自動隱藏） -->
+      <div class="pwa-install-box" id="pwa-install-box">
+        <div style="font-weight:800;">📱 加入主畫面離線使用</div>
+        <div id="pwa-install-hint">iPhone Safari：點選底部分享鈕 ➔「加入主畫面」，即成全螢幕離線行山 App。</div>
+        <button type="button" class="pwa-install-btn" id="pwa-install-btn" style="display:none;" onclick="triggerPwaInstall()">＋ 立即安裝山遊誌 App</button>
+      </div>
+
       <div class="layer-footer">
-        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.1</div>
+        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.2</div>
         <div>由 Scott 建立</div>
-        <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、交通及補給資訊僅供參考，不一定完全準確；行山前請核實最新天氣、封路及安全狀況。</div>
+        <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、交通及補給資訊僅供參考，行山前請核實最新天氣、封路及安全狀況。</div>
       </div>
     </aside>
 
@@ -248,7 +273,7 @@
     🎛️ 篩選條件 <span class="filter-badge" id="active-filter-count">全部</span>
   </button>
 
-  <!-- 手機版底部主導航列 -->
+  <!-- 手機版底部主導航列（4 格寬敞設計，模式切換已移至右下角國旗按鈕） -->
   <nav class="mobile-tab-bar" aria-label="手機版主導航">
     <button type="button" class="tab-item active" id="tab-map" onclick="switchMobileTab('map')">
       <span class="ico">🗺️</span><span>山野地圖</span>
@@ -257,10 +282,7 @@
       <span class="ico">📋</span><span>山峰名冊</span>
     </button>
     <button type="button" class="tab-item" id="tab-planner" onclick="togglePlannerMode()">
-      <span class="ico">🧭</span><span>自訂規劃</span>
-    </button>
-    <button type="button" class="tab-item" id="tab-mode-mob" onclick="toggleAppMode()">
-      <span class="ico" id="tab-mode-ico">🇯🇵</span><span id="tab-mode-lbl">日本模式</span>
+      <span class="ico">🧭</span><span>連走規劃</span>
     </button>
     <label class="tab-item" style="margin:0;" for="gpx-input-mob">
       <span class="ico">📂</span><span>匯入軌跡</span>
@@ -322,7 +344,7 @@
     </div>
   </div>
 
-  <!-- 兩段式可拖曳底部資訊抽屜 -->
+  <!-- 兩段式跟手拖曳底部資訊抽屜 -->
   <section class="bottom-sheet" id="info-sheet" role="dialog" aria-label="地點與路線詳情">
     <div class="sheet-fixed-top" id="sheet-drag-zone">
       <div class="sheet-drag-zone" onclick="toggleSheetHeight()">
@@ -337,6 +359,7 @@
             <span class="peak-badge" id="sheet-badge">標籤</span>
           </div>
           <div style="font-size:11.5px; color:#64748b; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" id="sheet-subtitle">副標題</div>
+          <div id="sheet-trust-row"></div>
         </div>
         <div class="sheet-actions-top">
           <button type="button" class="circle-icon-btn" id="sheet-expand-btn" onclick="toggleSheetHeight()" title="切換半屏/展開" aria-label="切換展開高度">⇕</button>
@@ -554,7 +577,7 @@
         </div>
       </div>
 
-      <!-- 其他路線頁 -->
+      <!-- 其他路線頁（移除缺失率高的「爬升」欄，改顯示完整度 100% 的「風景」欄） -->
       <div id="roster-page-challenge" style="display:none;">
         <div id="progress-banner-challenge" class="roster-progress-banner"></div>
         <div class="roster-controls">
@@ -577,8 +600,8 @@
                 <th>狀態</th>
                 <th>路線名稱</th>
                 <th>距離</th>
-                <th>爬升</th>
                 <th>難度</th>
+                <th>風景</th>
                 <th>預計需時</th>
               </tr>
             </thead>
@@ -699,7 +722,6 @@
                 <th>名稱</th>
                 <th>日期</th>
                 <th>距離</th>
-                <th>爬升</th>
                 <th></th>
               </tr>
             </thead>
@@ -712,6 +734,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="./app.js?v=52"></script>
+  <script src="./app.js?v=53"></script>
 </body>
 </html>

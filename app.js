@@ -127,12 +127,22 @@ function splitSupplyToilet(raw) {
 }
 
 function renderInfoCard(ico, label, text) {
+  const raw = String(text == null ? "" : text).trim();
+  const isMissing = !raw || raw === "沒有資料 / 待補" || raw === "沒有資料";
+  const display = isMissing ? "暫缺（可點下方「補充資料」自行編輯）" : raw;
   return `
-    <div class="info-item-card">
+    <div class="info-item-card ${isMissing ? "muted-info" : ""}">
       <span class="info-item-ico" aria-hidden="true">${ico}</span>
-      <div class="info-item-content"><strong>${escapeHtml(label)}：</strong>${escapeHtml(text)}</div>
+      <div class="info-item-content"><strong>${escapeHtml(label)}：</strong>${escapeHtml(display)}</div>
     </div>
   `;
+}
+
+function setSheetTrustBadge(kind, label) {
+  const el = document.getElementById("sheet-trust-row");
+  if (!el) return;
+  if (!label) { el.innerHTML = ""; return; }
+  el.innerHTML = `<span class="trust-pill ${escapeHtml(kind)}">${escapeHtml(label)}</span>`;
 }
 
 /**
@@ -1398,16 +1408,38 @@ function toggleSheetHeight() {
   else openSheetHalf();
 }
 
+// 即時跟手拖曳底部抽屜（更接近原生 iOS/Android App 手感）
 let touchStartY = 0;
-document.getElementById("sheet-drag-zone").addEventListener("touchstart", e => {
+let touchLastY = 0;
+let isDraggingSheet = false;
+const dragZoneEl = document.getElementById("sheet-drag-zone");
+
+dragZoneEl.addEventListener("touchstart", e => {
+  if (!sheetEl || sheetState === "closed") return;
   touchStartY = e.touches[0].clientY;
+  touchLastY = touchStartY;
+  isDraggingSheet = true;
+  sheetEl.classList.add("dragging");
 }, { passive: true });
 
-document.getElementById("sheet-drag-zone").addEventListener("touchend", e => {
-  const deltaY = e.changedTouches[0].clientY - touchStartY;
-  if (deltaY < -30) {
+dragZoneEl.addEventListener("touchmove", e => {
+  if (!isDraggingSheet || !sheetEl) return;
+  touchLastY = e.touches[0].clientY;
+  const deltaY = touchLastY - touchStartY;
+  // 向上拉僅微幅彈性回饋，向下拉即時跟手滑動
+  const clamped = deltaY < 0 ? Math.max(-40, deltaY * 0.35) : deltaY;
+  sheetEl.style.transform = `translateY(${clamped}px)`;
+}, { passive: true });
+
+dragZoneEl.addEventListener("touchend", () => {
+  if (!isDraggingSheet || !sheetEl) return;
+  isDraggingSheet = false;
+  sheetEl.classList.remove("dragging");
+  sheetEl.style.transform = "";
+  const deltaY = touchLastY - touchStartY;
+  if (deltaY < -35) {
     openSheetFull();
-  } else if (deltaY > 35) {
+  } else if (deltaY > 45) {
     if (sheetState === "full") openSheetHalf();
     else closeSheet();
   }
@@ -1424,9 +1456,11 @@ function switchMobileTab(tab) {
 }
 
 /**
- * 9. 拓撲山徑連走規劃器（含一鍵折返、單點移除、已保存路線）
+ * 9. 拓撲山徑連走規劃器（升級版：搜山加入、步速切換、反轉方向、摺疊迷你條、分段拆解、無不準確爬升）
  */
 let plannerMode = false;
+let plannerCollapsed = false;
+let plannerPaceKmh = Number(localStorage.getItem("hk_planner_pace") || 3.0) || 3.0;
 let plannedPoints = [];
 let currentPlannedCoords = [];
 let plannerSummaryInfo = null;
@@ -1437,6 +1471,76 @@ function ensurePlannerLayersOnMap() {
   if (layers.planner && !map.hasLayer(layers.planner)) map.addLayer(layers.planner);
   if (layers.plannerNodes && !map.hasLayer(layers.plannerNodes)) map.addLayer(layers.plannerNodes);
   if (selectedRouteLayer && !map.hasLayer(selectedRouteLayer)) map.addLayer(selectedRouteLayer);
+}
+
+function syncPlannerPaceUI() {
+  document.querySelectorAll("#planner-pace-pills .pace-pill").forEach(btn => {
+    btn.classList.toggle("active", Number(btn.dataset.pace) === plannerPaceKmh);
+  });
+}
+
+function setPlannerPace(kmh) {
+  plannerPaceKmh = Number(kmh) || 3.0;
+  localStorage.setItem("hk_planner_pace", String(plannerPaceKmh));
+  syncPlannerPaceUI();
+  updatePlannerUI();
+}
+
+function togglePlannerCollapse(forceVal) {
+  const bar = document.getElementById("planner-bar");
+  const btn = document.getElementById("planner-collapse-btn");
+  if (!bar) return;
+  plannerCollapsed = typeof forceVal === "boolean" ? forceVal : !plannerCollapsed;
+  bar.classList.toggle("collapsed", plannerCollapsed);
+  if (btn) btn.textContent = plannerCollapsed ? "▴" : "▾";
+}
+
+const onPlannerSearchInput = debounce(raw => {
+  const dd = document.getElementById("planner-search-dropdown");
+  if (!dd) return;
+  const kw = (raw || "").trim().toLowerCase();
+  if (!kw) {
+    dd.classList.remove("open");
+    dd.innerHTML = "";
+    return;
+  }
+  const hits = [];
+  HK100_DATA.forEach(pk => {
+    if ((pk.name || "").toLowerCase().includes(kw)) {
+      hits.push({ id: pk.id, name: pk.name, lat: pk.lat, lng: pk.lng, height: pk.height, sub: `百登 · ${pk.height}m` });
+    }
+  });
+  PEAKS_DATA.forEach(pk => {
+    if (pk.hk100Id) return;
+    if (`${pk.name || ""} ${pk.enName || ""}`.toLowerCase().includes(kw)) {
+      hits.push({ id: pk.id, name: pk.name, lat: pk.lat, lng: pk.lng, height: pk.height, sub: `標高柱 · ${pk.height}m` });
+    }
+  });
+  if (!hits.length) {
+    dd.innerHTML = `<div style="padding:8px 10px; font-size:11.5px; color:#94a3b8;">找不到符合「${escapeHtml(raw)}」的山峰</div>`;
+    dd.classList.add("open");
+    return;
+  }
+  window._plannerSearchHits = hits.slice(0, 10);
+  dd.innerHTML = window._plannerSearchHits.map((h, i) => `
+    <button type="button" class="planner-search-opt" onclick="pickPlannerSearchHit(${i})">
+      <strong>${escapeHtml(h.name)}</strong>
+      <span style="font-size:10.5px; color:#93c5fd;">${escapeHtml(h.sub)}</span>
+    </button>
+  `).join("");
+  dd.classList.add("open");
+}, 120);
+
+function pickPlannerSearchHit(idx) {
+  const hit = (window._plannerSearchHits || [])[idx];
+  const inp = document.getElementById("planner-search-input");
+  const dd = document.getElementById("planner-search-dropdown");
+  if (dd) { dd.classList.remove("open"); dd.innerHTML = ""; }
+  if (inp) inp.value = "";
+  if (!hit) return;
+  addPointToPlanner({ id: hit.id, name: hit.name, lat: hit.lat, lng: hit.lng, height: hit.height });
+  map.panTo([hit.lat, hit.lng], { animate: true, duration: 0.3 });
+  showToast(`＋ 已加入節點：${hit.name}`, "success", 1800);
 }
 
 function togglePlannerMode() {
@@ -1452,12 +1556,16 @@ function togglePlannerMode() {
   if (mobTab) mobTab.classList.toggle("active", plannerMode);
 
   if (plannerMode) {
+    togglePlannerCollapse(false);
+    syncPlannerPaceUI();
     ensurePlannerLayersOnMap();
     ensureRoutingGraphReady();
     updatePlannerUI();
     renderPlannerJunctionNodes();
   } else {
     layers.plannerNodes.clearLayers();
+    const dd = document.getElementById("planner-search-dropdown");
+    if (dd) dd.classList.remove("open");
   }
   renderSavedPlansUI();
   renderPeakMarkers();
@@ -1523,6 +1631,16 @@ function undoPlannerPoint() {
   renderPlannerJunctionNodes();
 }
 
+function reversePlannerPoints() {
+  if (plannedPoints.length < 2) {
+    return showToast("請先選擇至少 2 個節點再反轉方向！", "warn");
+  }
+  plannedPoints.reverse();
+  updatePlannerUI();
+  renderPeakMarkers();
+  showToast("⇄ 已反轉路線起終點方向", "success", 2000);
+}
+
 function mirrorPlannerOutAndBack() {
   if (plannedPoints.length < 2) {
     return showToast("請先選擇至少 2 個節點，再按「折返」生成原路往返路線！", "warn");
@@ -1531,7 +1649,7 @@ function mirrorPlannerOutAndBack() {
   plannedPoints.push(...returnLeg);
   updatePlannerUI();
   renderPeakMarkers();
-  showToast("已生成原路折返行程", "success");
+  showToast("🔄 已生成原路折返行程", "success");
 }
 
 function clearPlanner() {
@@ -1564,7 +1682,6 @@ function saveCurrentPlan() {
     name: finalName,
     points: JSON.parse(JSON.stringify(plannedPoints)),
     distKm: Number(plannerSummaryInfo.estDistKm.toFixed(1)),
-    elevGain: plannerSummaryInfo.elevGain,
     estHours: Number(plannerSummaryInfo.estHours.toFixed(1))
   });
   saveState({ skipMap: true });
@@ -1616,11 +1733,6 @@ function renderSavedPlansUI() {
   `).join("");
 }
 
-function getUserAvgSpeed() {
-  const valid = (appState.gpxLogs || []).filter(g => g.speedKmh > 0);
-  return valid.length ? (valid.reduce((a, b) => a + b.speedKmh, 0) / valid.length) : 3.0;
-}
-
 function findNearestTrailEndpointFacility(lat, lng) {
   let best = null, bestD = 450;
   TRAILS_4_DATA.forEach(tr => {
@@ -1647,14 +1759,16 @@ function findNearestTrailEndpointFacility(lat, lng) {
 function updatePlannerUI() {
   ensurePlannerLayersOnMap();
   const listEl = document.getElementById("planner-peaks-list");
+  const miniEl = document.getElementById("planner-mini-summary");
   layers.planner.clearLayers();
   currentPlannedCoords = [];
 
   if (!plannedPoints.length) {
-    listEl.textContent = "請在地圖上依序點擊 2 個或以上節點以規劃路線...";
+    listEl.textContent = "請點擊地圖上的山峰、藍色路口，或在上方搜尋加入 2 個以上節點...";
     document.getElementById("plan-dist").textContent = "0.0 km";
-    document.getElementById("plan-elev").textContent = "0 m";
+    document.getElementById("plan-count").textContent = "0 個";
     document.getElementById("plan-time").textContent = "0 分鐘";
+    if (miniEl) miniEl.textContent = "0 點 · 0.0 km";
     plannerSummaryInfo = null;
     return;
   }
@@ -1678,11 +1792,20 @@ function updatePlannerUI() {
   let totalTrailMeters = 0;
   let hasDisconnected = false;
   const usedTrailNames = [];
+  const legs = [];
 
   for (let i = 1; i < plannedPoints.length; i++) {
     const seg = findTrailPathBetweenPoints(plannedPoints[i - 1], plannedPoints[i]);
     totalTrailMeters += seg.distM;
     seg.trailsUsed.forEach(tn => { if (!usedTrailNames.includes(tn)) usedTrailNames.push(tn); });
+
+    legs.push({
+      from: plannedPoints[i - 1].name,
+      to: plannedPoints[i].name,
+      distKm: seg.distM / 1000,
+      trailsUsed: seg.trailsUsed,
+      disconnected: seg.disconnected
+    });
 
     currentPlannedCoords.push(...seg.coords);
     if (seg.disconnected) {
@@ -1694,16 +1817,6 @@ function updatePlannerUI() {
     }
   }
 
-  let elevGain = 0, elevLoss = 0;
-  if (currentPlannedCoords.length >= 2) {
-    const eles = currentPlannedCoords.map(([la, ln]) => estimatePointElevation(la, ln));
-    for (let i = 1; i < eles.length; i++) {
-      const diff = eles[i] - eles[i - 1];
-      if (diff > 0) elevGain += diff;
-      else elevLoss += Math.abs(diff);
-    }
-  }
-
   if (usedTrailNames.length) {
     listEl.innerHTML += `<div style="color:#7dd3fc;font-size:11px;margin-top:4px;">🥾 途經山徑：${escapeHtml(usedTrailNames.join(" → "))}</div>`;
   }
@@ -1712,20 +1825,36 @@ function updatePlannerUI() {
   }
 
   const estDistKm = totalTrailMeters / 1000;
-  const estHours = (estDistKm / getUserAvgSpeed()) + (elevGain / 600);
+  const estHours = estDistKm / Math.max(1.5, plannerPaceKmh);
 
   document.getElementById("plan-dist").textContent = `${estDistKm.toFixed(1)} km`;
-  document.getElementById("plan-elev").textContent = `~${Math.round(elevGain)} m`;
+  document.getElementById("plan-count").textContent = `${plannedPoints.length} 個`;
   document.getElementById("plan-time").textContent = formatDuration(estHours);
+  if (miniEl) miniEl.textContent = `${plannedPoints.length} 點 · ${estDistKm.toFixed(1)} km · ${formatDuration(estHours)}`;
 
   plannerSummaryInfo = {
     estDistKm,
-    elevGain: Math.round(elevGain),
-    elevLoss: Math.round(elevLoss),
     estHours,
     usedTrailNames,
-    hasDisconnected
+    hasDisconnected,
+    legs
   };
+}
+
+async function copyPlannerSummary() {
+  if (plannedPoints.length < 2 || !plannerSummaryInfo) return;
+  const { estDistKm, estHours, legs } = plannerSummaryInfo;
+  const lines = [
+    `🧭 【自訂山徑連走】${plannedPoints[0].name} ➔ ${plannedPoints[plannedPoints.length - 1].name}`,
+    `📏 總距離：${estDistKm.toFixed(1)} km ｜ 預計需時：${formatDuration(estHours)}（步速 ${plannerPaceKmh} km/h）`,
+    `📍 分段行程：`
+  ];
+  legs.forEach((leg, i) => {
+    const trailTxt = leg.disconnected ? "非官方連接段" : (leg.trailsUsed.slice(0, 2).join("／") || "山徑");
+    lines.push(`  ${i + 1}. ${leg.from} ➔ ${leg.to}（${leg.distKm.toFixed(1)} km · ${trailTxt}）`);
+  });
+  const ok = await copyTextWithFallback(lines.join("\n"));
+  if (ok) showToast("📋 已複製連走行程分段摘要！", "success");
 }
 
 function showPlannerDetail() {
@@ -1734,8 +1863,7 @@ function showPlannerDetail() {
   }
   const startPk = plannedPoints[0];
   const endPk = plannedPoints[plannedPoints.length - 1];
-  const { estDistKm, elevGain, elevLoss, estHours, usedTrailNames, hasDisconnected } = plannerSummaryInfo;
-  const autoDiff = Number(Math.min(5.0, Math.max(1.5, 1.5 + estDistKm / 6 + elevGain / 450)).toFixed(1));
+  const { estDistKm, estHours, usedTrailNames, hasDisconnected, legs } = plannerSummaryInfo;
 
   activeItem = null;
   document.getElementById("route-nearest-post-banner").style.display = "none";
@@ -1743,26 +1871,26 @@ function showPlannerDetail() {
   document.getElementById("sheet-gpx-btn").style.display = "none";
   document.getElementById("personal-log-box").style.display = "none";
 
-  document.getElementById("sheet-title").textContent = `自訂連走：${startPk.name} ➔ ${endPk.name}`;
+  document.getElementById("sheet-title").textContent = `${startPk.name} ➔ ${endPk.name}`;
   const badgeEl = document.getElementById("sheet-badge");
-  badgeEl.textContent = `共 ${plannedPoints.length} 個途經點`;
+  badgeEl.textContent = `自訂連走 · ${plannedPoints.length} 點`;
   badgeEl.className = "peak-badge hk100";
   document.getElementById("sheet-subtitle").textContent = plannedPoints.map(p => p.name).join(" → ");
+  setSheetTrustBadge(hasDisconnected ? "caution" : "community", hasDisconnected ? "⚠️ 含非官方連接段 · 請核對實地路況" : "✓ 依拓撲山徑路網自動連接");
 
   const grid = document.getElementById("meta-grid-container");
-  grid.className = "meta-grid";
-  ["meta-box-1", "meta-box-2", "meta-box-3", "meta-box-4"].forEach(id => {
-    document.getElementById(id).style.display = "block";
-  });
+  grid.className = "meta-grid cols-3";
+  document.getElementById("meta-box-1").style.display = "block";
+  document.getElementById("meta-box-2").style.display = "block";
+  document.getElementById("meta-box-3").style.display = "block";
+  document.getElementById("meta-box-4").style.display = "none";
 
-  document.getElementById("meta-1-label").textContent = "估算難度";
-  document.getElementById("meta-1-val").textContent = formatStars(autoDiff);
-  document.getElementById("meta-2-label").textContent = "總距離";
-  document.getElementById("meta-2-val").textContent = `${estDistKm.toFixed(1)} km`;
-  document.getElementById("meta-3-label").textContent = "估算升降";
-  document.getElementById("meta-3-val").textContent = `↑${elevGain}m · ↓${elevLoss}m`;
-  document.getElementById("meta-4-label").textContent = "預計需時";
-  document.getElementById("meta-4-val").textContent = formatDuration(estHours);
+  document.getElementById("meta-1-label").textContent = "總距離";
+  document.getElementById("meta-1-val").textContent = `${estDistKm.toFixed(1)} km`;
+  document.getElementById("meta-2-label").textContent = "途經節點";
+  document.getElementById("meta-2-val").textContent = `${plannedPoints.length} 個`;
+  document.getElementById("meta-3-label").textContent = `預計需時 (${plannerPaceKmh}km/h)`;
+  document.getElementById("meta-3-val").textContent = formatDuration(estHours);
 
   document.getElementById("sheet-terrains").innerHTML = (usedTrailNames.length ? usedTrailNames : ["自訂山徑連走"])
     .map(t => `<span class="t-tag">🥾 ${escapeHtml(t)}</span>`).join("");
@@ -1776,24 +1904,37 @@ function showPlannerDetail() {
     )
   ).map(pk => `${pk.name}(${pk.height}m)`);
 
-  const startTransTxt = (startFac && startFac.transport) ? `${startFac.transport}（鄰近：${startFac.trailName}）` : "沒有資料";
-  const endTransTxt = (endFac && endFac.transport) ? `${endFac.transport}（鄰近：${endFac.trailName}）` : "沒有資料";
+  const startTransTxt = (startFac && startFac.transport) ? `${startFac.transport}（鄰近：${startFac.trailName}）` : "沒有資料 / 待補";
+  const endTransTxt = (endFac && endFac.transport) ? `${endFac.transport}（鄰近：${endFac.trailName}）` : "沒有資料 / 待補";
   const a = splitSupplyToilet(startFac?.supplyToilet);
   const b = splitSupplyToilet(endFac?.supplyToilet);
   const supplies = [a.supply, b.supply].filter(x => x && x !== "沒有資料 / 待補");
   const toilets = [a.toilet, b.toilet].filter(x => x && x !== "沒有資料 / 待補");
 
+  const legsHtml = (legs || []).map((leg, i) => `
+    <div class="planner-leg-row ${leg.disconnected ? "offtrail" : ""}">
+      <div style="min-width:0; flex:1;">
+        <div style="font-weight:800; color:var(--pine-950);">${i + 1}. ${escapeHtml(leg.from)} ➔ ${escapeHtml(leg.to)}</div>
+        <div style="font-size:11px; color:var(--text-sub); margin-top:1px;">${leg.disconnected ? "⚠️ 非官方直線連接段" : `🥾 ${escapeHtml(leg.trailsUsed.slice(0, 2).join("／") || "山徑連接")}`}</div>
+      </div>
+      <strong style="color:#0369a1; white-space:nowrap;">${leg.distKm.toFixed(1)} km</strong>
+    </div>
+  `).join("");
+
   document.getElementById("sheet-body").innerHTML = `
+    <div style="font-size:12px; font-weight:800; color:var(--pine-950); margin:4px 0 5px;">📍 分段距離拆解</div>
+    <div class="planner-leg-list">${legsHtml}</div>
     <div class="info-card-list">
       ${renderInfoCard("🏔️", "途經百登山峰", nearbyPeaks.length ? nearbyPeaks.join("、") : "沿途無百登主峰")}
       ${renderInfoCard("🚌", `起點交通（${startPk.name}）`, startTransTxt)}
       ${renderInfoCard("🏁", `終點交通（${endPk.name}）`, endTransTxt)}
-      ${renderInfoCard("💧", "補給", supplies.length ? [...new Set(supplies)].join("；") : "沒有資料")}
-      ${renderInfoCard("🚻", "廁所", toilets.length ? [...new Set(toilets)].join("；") : "沒有資料")}
+      ${renderInfoCard("💧", "補給", supplies.length ? [...new Set(supplies)].join("；") : "沒有資料 / 待補")}
+      ${renderInfoCard("🚻", "廁所", toilets.length ? [...new Set(toilets)].join("；") : "沒有資料 / 待補")}
     </div>
     ${hasDisconnected ? `<div class="warning-box">⚠️ 路線包含自訂非官方連接段（黃色虛線），出發前請確認地形與路徑狀況。</div>` : ""}
     <div class="sheet-quick-links">
-      <a class="quick-link-pill" href="https://maps.google.com/?q=${startPk.lat},${startPk.lng}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps 導航至起點</a>
+      <a class="quick-link-pill" href="https://maps.google.com/?q=${startPk.lat},${startPk.lng}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps 導航起點</a>
+      <button type="button" class="quick-link-pill" onclick="copyPlannerSummary()">📋 複製分段計畫</button>
     </div>
   `;
 
@@ -1924,8 +2065,8 @@ function exportPlannerGPX() {
       name: `連走-${plannedPoints[0].name}-${plannedPoints[plannedPoints.length - 1].name}`,
       displayName: `連走：${plannedPoints.map(p => p.name).join("→")}`,
       date: new Date().toISOString().slice(0, 10),
-      distKm: Number((document.getElementById("plan-dist").textContent || "0").replace(" km", "")) || 0,
-      elevGain: Number((document.getElementById("plan-elev").textContent || "0").replace(/[^\d.]/g, "")) || 0,
+      distKm: Number((document.getElementById("plan-dist")?.textContent || "0").replace(" km", "")) || 0,
+      elevGain: 0,
       speedKmh: 0,
       latlngs: stored,
       visible: true
@@ -2028,6 +2169,7 @@ function openPeakDetail(pk, isHk100) {
     pk.enName || "",
     `座標 ${pk.lat.toFixed(4)}, ${pk.lng.toFixed(4)}`
   ].filter(Boolean).join(" · ");
+  setSheetTrustBadge("official", isHk100 ? "✓ 香港百登名冊 · 核實座標" : "✓ 地政總署三角網測站座標");
 
   const grid = document.getElementById("meta-grid-container");
   grid.className = "meta-grid";
@@ -2102,6 +2244,7 @@ function openSeasonalSheet(sp) {
   badgeEl.textContent = isSun ? `🌅 ${sp.sunType || "日出日落"}推薦` : `🌸 ${sp.season}限定`;
   badgeEl.className = "peak-badge seasonal";
   document.getElementById("sheet-subtitle").textContent = `最佳觀賞期：${sp.monthLabel}`;
+  setSheetTrustBadge("community", "✨ 精選賞景觀測點");
 
   const grid = document.getElementById("meta-grid-container");
   grid.className = "meta-grid cols-3";
@@ -2175,7 +2318,15 @@ function openRouteSheet(rt, rType, clickLatLng = null, autoFit = false) {
     badgeEl.className = "peak-badge";
     document.getElementById("sheet-subtitle").textContent = rType === "trail"
       ? (rt.trailGroup === "ancient" ? "香港歷史古道" : "官方遠足徑 / 郊遊徑")
-      : "香港其他路線";
+      : "香港進階／特色路線";
+
+    if (rType === "trail") {
+      setSheetTrustBadge("official", rt.trailGroup === "ancient" ? "✓ 傳統歷史古道路線" : "✓ 漁護署官方維護路線");
+    } else if (rt.trackQuality === "sparse") {
+      setSheetTrustBadge("caution", "⚠️ 部分軌跡較稀疏 · 僅供示意參考");
+    } else {
+      setSheetTrustBadge("community", "✓ 實錄完整軌跡 · 進階非官方山徑");
+    }
 
     const grid = document.getElementById("meta-grid-container");
     grid.className = "meta-grid";
@@ -2183,7 +2334,7 @@ function openRouteSheet(rt, rType, clickLatLng = null, autoFit = false) {
       document.getElementById(id).style.display = "block";
     });
 
-    const estH = rt.estHours !== undefined ? rt.estHours : Number((rt.distKm / 3.2).toFixed(2));
+    const estH = rt.estHours !== undefined && rt.estHours !== null ? rt.estHours : Number((rt.distKm / 3.2).toFixed(2));
     document.getElementById("meta-1-label").textContent = "路線距離";
     document.getElementById("meta-1-val").textContent = `${rt.distKm} km`;
     document.getElementById("meta-2-label").textContent = "體能難度";
@@ -2197,7 +2348,7 @@ function openRouteSheet(rt, rType, clickLatLng = null, autoFit = false) {
     document.getElementById("sheet-terrains").innerHTML = (Array.isArray(rt.terrain) ? rt.terrain : [])
       .map(t => `<span class="t-tag">⛰️ ${escapeHtml(t)}</span>`).join("");
 
-    const guideText = rt.guide || rt.desc || "沒有資料 / 待補";
+    const guideText = rt.guide || rt.desc || "暫無詳細文字簡介";
     let cards = renderInfoCard("🧭", "路線指引", guideText);
 
     const peakIds = rt.nearHk100 || rt.requiredHk100 || [];
@@ -2212,12 +2363,13 @@ function openRouteSheet(rt, rType, clickLatLng = null, autoFit = false) {
     }
 
     const st = splitSupplyToilet(rt.supplyToilet);
-    cards += renderInfoCard("🚌", "出入口與交通", rt.transport || "沒有資料 / 待補");
+    cards += renderInfoCard("🚌", "出入口與交通", rt.transport);
     cards += renderInfoCard("💧", "補給", st.supply);
     cards += renderInfoCard("🚻", "廁所", st.toilet);
 
     const startCoord = (rt.coords && rt.coords[0]) ? rt.coords[0] : null;
     document.getElementById("sheet-body").innerHTML = `
+      ${rt.trackNote ? `<div class="track-note-box">ℹ️ <strong>軌跡說明：</strong>${escapeHtml(rt.trackNote)}</div>` : ""}
       <div class="info-card-list">${cards}</div>
       ${rt.warning ? `<div class="warning-box">⚠️ <strong>安全提示：</strong>${escapeHtml(rt.warning)}</div>` : ""}
       <div class="sheet-quick-links">
@@ -2560,7 +2712,7 @@ function runGlobalQuickSearch(rawKw) {
       hits.push({
         tag: "🔥 其他路線",
         title: ch.name,
-        sub: `${ch.distKm} km · ↑${ch.elevGain || 0}m`,
+        sub: `${ch.distKm} km · 難${ch.diff}★`,
         action: () => { ensureMode("hk", { skipViewportReset: true }).then(() => openRouteSheet(ch, "challenge", null, true)); }
       });
     }
@@ -2804,7 +2956,6 @@ function renderStatsRoster() {
   const doneJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
   const gpxLogs = appState.gpxLogs || [];
   const totalGpxKm = gpxLogs.reduce((s, g) => s + (Number(g.distKm) || 0), 0);
-  const totalGpxGain = gpxLogs.reduce((s, g) => s + (Number(g.elevGain) || 0), 0);
 
   const pct = (d, t) => t > 0 ? Math.round((d / t) * 100) : 0;
 
@@ -2837,7 +2988,7 @@ function renderStatsRoster() {
     <div class="stat-card" style="cursor:pointer;" onclick="switchRosterTab('gpx')">
       <div class="stat-card-label">📂 累計 GPX 紀錄</div>
       <div class="stat-card-val">${totalGpxKm.toFixed(1)} km</div>
-      <div class="stat-card-sub">${gpxLogs.length} 條 · ↑${Math.round(totalGpxGain)} m</div>
+      <div class="stat-card-sub">共 ${gpxLogs.length} 條軌跡</div>
     </div>
   `;
 
@@ -2975,13 +3126,14 @@ function renderChallengeRoster() {
   }
   tb.innerHTML = list.map(ch => {
     const done = appState.completedChallenges.includes(ch.id);
+    const scVal = isFinite(Number(ch.scenery)) ? `${Number(ch.scenery).toFixed(1)}★` : "--";
     return `
       <tr class="roster-row" onclick="openRouteById('${escapeHtml(ch.id)}', 'challenge')">
         <td>${done ? "✅" : "⬜"}</td>
-        <td><strong>${escapeHtml(ch.name)}</strong></td>
+        <td><strong>${escapeHtml(ch.name)}</strong>${ch.trackQuality === "sparse" ? ` <span style="font-size:10px;color:#b45309;">(示意)</span>` : ""}</td>
         <td>${ch.distKm} km</td>
-        <td>${ch.elevGain || "--"} m</td>
         <td>${ch.diff}★</td>
+        <td>${scVal}</td>
         <td>${formatDuration(ch.estHours || 3)}</td>
       </tr>
     `;
@@ -3148,7 +3300,7 @@ function renderGpxRoster() {
   const tb = document.getElementById("roster-gpx-tbody");
   if (!tb) return;
   if (!list.length) {
-    tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:18px;">尚未匯入 GPX 軌跡</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#76887f;padding:18px;">尚未匯入 GPX 軌跡</td></tr>`;
     return;
   }
   tb.innerHTML = list.map(g => `
@@ -3157,7 +3309,6 @@ function renderGpxRoster() {
       <td><input value="${escapeHtml(g.displayName || g.name || "GPX")}" style="width:100%;border:1px solid #dde5e1;border-radius:6px;padding:4px 6px;font-size:12px;" onchange="renameGpxLog(${Number(g.id)}, this.value)" /></td>
       <td style="font-size:11px;">${escapeHtml(g.date || "--")}</td>
       <td>${Number(g.distKm || 0)} km</td>
-      <td>${Number(g.elevGain || 0)} m</td>
       <td><button type="button" class="circle-icon-btn" style="width:28px;height:28px;font-size:12px;" onclick="deleteGpxLog(${Number(g.id)})" aria-label="刪除軌跡">🗑</button></td>
     </tr>
   `).join("");
@@ -3334,25 +3485,16 @@ document.querySelectorAll(".gpx-file-input").forEach(inputEl => {
  * 17. 頂部品牌卡進度條、JSON 備份還原與 Service Worker
  */
 function updateDashboard() {
-  const modePill = document.getElementById("brand-mode-pill");
-  const progLabel = document.getElementById("brand-progress-label");
-  const progCount = document.getElementById("brand-progress-count");
-  const progFill = document.getElementById("brand-progress-fill");
-
+  const logoBtn = document.getElementById("brand-logo-btn");
+  if (!logoBtn) return;
   if (appMode === "jp") {
-    if (modePill) modePill.textContent = "日本";
     const totalJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).length), 0) || 501;
     const doneJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
-    if (progLabel) progLabel.textContent = "日本名山城湯";
-    if (progCount) progCount.textContent = `${doneJp} / ${totalJp}`;
-    if (progFill) progFill.style.width = `${Math.min(100, Math.round((doneJp / Math.max(1, totalJp)) * 100))}%`;
+    logoBtn.title = `日本名山城湯 ${doneJp}/${totalJp} · 點擊檢視足跡統計`;
   } else {
-    if (modePill) modePill.textContent = "香港";
     const totalHk = HK100_DATA.length || 100;
     const doneHk = HK100_DATA.filter(p => isPeakDone(p.id)).length;
-    if (progLabel) progLabel.textContent = "香港百登";
-    if (progCount) progCount.textContent = `${doneHk} / ${totalHk}`;
-    if (progFill) progFill.style.width = `${Math.min(100, Math.round((doneHk / Math.max(1, totalHk)) * 100))}%`;
+    logoBtn.title = `香港百登 ${doneHk}/${totalHk} · 點擊檢視足跡統計`;
   }
 }
 
@@ -3397,7 +3539,7 @@ if ("serviceWorker" in navigator) {
 }
 
 /**
- * 18. 香港／日本模式切換（徹底釋放非使用中 Canvas Renderer + 先掛載圖層再渲染，確保切換回香港後路徑 100% 可點）
+ * 18. 香港／日本模式切換（右下角國旗鍵控制 + 獨立 Pane / 新建 Canvas Renderer，確保反覆切換 100% 可點）
  */
 async function ensureMode(targetMode, opts = {}) {
   if (appMode !== targetMode) {
@@ -3416,6 +3558,7 @@ async function toggleAppMode() {
   const nextMode = appMode === "hk" ? "jp" : "hk";
   closeSheet();
   await ensureMode(nextMode, { skipViewportReset: false });
+  showToast(nextMode === "jp" ? "🇯🇵 已切換至日本模式" : "🇭🇰 已切換回香港模式", "info", 1800);
 }
 
 function updateBasemapOptionsForMode() {
@@ -3446,16 +3589,12 @@ function applyAppMode(opts = {}) {
   suppressViewportSave = true;
   document.body.classList.toggle("mode-jp", isJp);
 
-  const btn = document.getElementById("mode-toggle-btn");
-  if (btn) {
-    btn.textContent = isJp ? "🇭🇰 香港模式" : "🇯🇵 日本模式";
-    btn.classList.toggle("btn-jp-active", isJp);
+  const flagBtn = document.getElementById("btn-mode-flag");
+  if (flagBtn) {
+    flagBtn.textContent = isJp ? "🇭🇰" : "🇯🇵";
+    flagBtn.title = isJp ? "切換回香港模式" : "切換至日本模式";
+    flagBtn.setAttribute("aria-label", isJp ? "切換回香港模式" : "切換至日本模式");
   }
-
-  const mobIco = document.getElementById("tab-mode-ico");
-  const mobLbl = document.getElementById("tab-mode-lbl");
-  if (mobIco) mobIco.textContent = isJp ? "🇭🇰" : "🇯🇵";
-  if (mobLbl) mobLbl.textContent = isJp ? "香港模式" : "日本模式";
 
   const plannerBtn = document.getElementById("planner-toggle-btn-desk");
   if (plannerBtn) plannerBtn.style.display = isJp ? "none" : "";
@@ -3637,6 +3776,7 @@ function openJapanPoiSheet(pk) {
   const badge = document.getElementById("sheet-badge");
   if (badge) { badge.textContent = pk.listLabel || "日本"; badge.className = "peak-badge jp"; }
   document.getElementById("sheet-subtitle").textContent = [pk.region, validHeight ? `${pk.height} m` : ""].filter(Boolean).join(" · ");
+  setSheetTrustBadge("official", `✓ 日本${pk.listLabel || "精選"}名錄座標`);
 
   const grid = document.getElementById("meta-grid-container");
   grid.className = "meta-grid";
@@ -3685,6 +3825,51 @@ function openJapanPoiSheet(pk) {
     };
   }
   openSheetHalf();
+}
+
+/**
+ * 19. 離線狀態監控 & Android/iOS PWA 安裝引導
+ */
+let deferredInstallPrompt = null;
+
+function syncOfflineBanner() {
+  const banner = document.getElementById("offline-banner");
+  if (!banner) return;
+  const offline = navigator.onLine === false;
+  banner.classList.toggle("visible", offline);
+}
+
+window.addEventListener("offline", () => {
+  syncOfflineBanner();
+  showToast("📡 目前已離線，仍可瀏覽本機山峰與已快取地圖", "warn", 3500);
+});
+window.addEventListener("online", () => {
+  syncOfflineBanner();
+  showToast("✅ 已恢復網路連線", "success", 2200);
+});
+syncOfflineBanner();
+
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  const btn = document.getElementById("pwa-install-btn");
+  const hint = document.getElementById("pwa-install-hint");
+  if (btn) btn.style.display = "block";
+  if (hint) hint.textContent = "將山遊誌安裝至手機主畫面，支援全螢幕與離線行山查圖。";
+});
+
+async function triggerPwaInstall() {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  try {
+    const choice = await deferredInstallPrompt.userChoice;
+    if (choice && choice.outcome === "accepted") {
+      showToast("📱 已加入主畫面，之後可直接從桌面開啟！", "success");
+      const box = document.getElementById("pwa-install-box");
+      if (box) box.style.display = "none";
+    }
+  } catch (_) {}
+  deferredInstallPrompt = null;
 }
 
 // 啟動載入
