@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="山遊誌 Trail Journal — 香港百登、210 座政府標高柱、四大遠足徑與歷史古道、日本三百名山百名城百名湯紀錄，支援離線地圖、山徑拓撲連走規劃、實測海拔剖面及 Garmin GPX 匯入匯出。" />
+  <meta name="description" content="山遊誌 Trail Journal — 香港百登、210 座政府標高柱、四大遠足徑與歷史古道、日本三百名山百名城百名湯紀錄，支援離線地圖、山徑拓撲連走規劃及 Garmin GPX 匯入匯出。" />
   <meta property="og:title" content="山遊誌 Trail Journal · 香港・日本名山紀錄" />
   <meta property="og:description" content="香港百登、全港標高柱、四大遠足徑及日本三百名山互動地圖與山徑連走規劃工具。" />
   <meta property="og:type" content="website" />
@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="./styles.css?v=51" />
+  <link rel="stylesheet" href="./styles.css?v=52" />
 </head>
 <body>
   <div id="status-bar-fill" aria-hidden="true"></div>
@@ -41,13 +41,13 @@
 
     <!-- 頂部懸浮狀態列 -->
     <header class="top-bar">
-      <div class="brand-card" id="brand-card" role="button" tabindex="0" onclick="openRosterModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRosterModal();}" title="點擊開啟個人登頂名冊">
+      <div class="brand-card" id="brand-card" role="button" tabindex="0" onclick="openRosterModal('stats')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openRosterModal('stats');}" title="點擊開啟個人足跡統計與名冊">
         <div class="brand-header-row">
           <h1 class="brand-title">
             <img src="./brand-icon.png" alt="山遊誌標誌" class="brand-logo" width="24" height="24" />
             <span>山遊誌</span>
           </h1>
-          <span class="sunset-pill" id="top-sunset-pill" title="今日預估日落時間">🌇 --:--</span>
+          <span class="mode-pill" id="brand-mode-pill">香港</span>
         </div>
         <div class="brand-progress-wrap">
           <div class="progress-mini">
@@ -61,7 +61,7 @@
       </div>
 
       <div class="top-right-btns">
-        <button type="button" class="btn" id="btn-quick-search" onclick="openQuickSearchModal()" title="全域快速搜尋山峰與路線" aria-label="全域快速搜尋">🔍 搜山</button>
+        <button type="button" class="btn" id="btn-quick-search" onclick="openQuickSearchModal()" title="全域快速搜尋（快捷鍵 / 或 Ctrl+K）" aria-label="全域快速搜尋">🔍 搜山<span class="kbd-hint">/</span></button>
         <button type="button" class="btn btn-loc-sos" id="btn-loc-sos" onclick="locateAndOpenSos()" title="即時 GPS 定位並開啟求救座標及山峰雷達" aria-label="定位與求救">📍 定位/求救</button>
         <button type="button" class="btn" id="btn-layer-toggle" onclick="toggleLayerPanel()" aria-expanded="false" aria-controls="layer-panel">☑️ 圖層</button>
 
@@ -93,7 +93,7 @@
       <div class="planner-list" id="planner-peaks-list">請在地圖上依序點擊 2 個或以上節點以規劃路線...</div>
       <div class="planner-stats">
         <span>距離：<strong id="plan-dist">0.0 km</strong></span>
-        <span>爬升：<strong id="plan-elev">0 m</strong></span>
+        <span title="依沿途地標與官方軌跡網格粗略估算">估算爬升：<strong id="plan-elev">0 m</strong></span>
         <span>預計：<strong id="plan-time">0 分鐘</strong></span>
       </div>
       <div class="planner-btns">
@@ -140,6 +140,13 @@
       </div>
 
       <div data-mode-hk id="hk-layer-panel">
+        <div class="layer-section-title">一鍵場景預設</div>
+        <div class="layer-preset-bar">
+          <button type="button" class="preset-pill" onclick="applyHkLayerPreset('hk100_default')">🏔️ 百登打卡</button>
+          <button type="button" class="preset-pill" onclick="applyHkLayerPreset('all_trails')">🥾 全路線探索</button>
+          <button type="button" class="preset-pill" onclick="applyHkLayerPreset('peaks_only')">▲ 純山峰測站</button>
+        </div>
+
         <label class="toggle-row" style="padding-top:2px;">
           <span>〰️ 疊加山脈地形等高線陰影</span>
           <input type="checkbox" id="toggle-contour-overlay" onchange="toggleContourOverlay(this.checked)" />
@@ -195,9 +202,9 @@
       </div>
 
       <div class="layer-footer">
-        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.0</div>
+        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.1</div>
         <div>由 Scott 建立</div>
-        <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、海拔數據、交通及補給資訊僅供參考，不一定完全準確；行山前請核實最新天氣、封路及安全狀況。</div>
+        <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、交通及補給資訊僅供參考，不一定完全準確；行山前請核實最新天氣、封路及安全狀況。</div>
       </div>
     </aside>
 
@@ -355,7 +362,7 @@
           <div class="meta-val" id="meta-3-val">--</div>
         </div>
         <div class="meta-box" id="meta-box-4">
-          <div class="meta-label" id="meta-4-label">日落 / 需時</div>
+          <div class="meta-label" id="meta-4-label">預計需時</div>
           <div class="meta-val" id="meta-4-val">--</div>
         </div>
       </div>
@@ -378,16 +385,7 @@
         </div>
       </div>
 
-      <!-- 互動海拔剖面圖（已修復強制隱藏問題） -->
-      <div class="elev-box" id="elev-profile-box" style="display:none;">
-        <div class="elev-header">
-          <span>⛰️ 海拔剖面 <span class="elev-source-tag" id="elev-source-badge">實測高程</span></span>
-          <span id="elev-hover-info" style="font-weight:700; color:#0f1f18;">滑動檢視高度與坡度</span>
-        </div>
-        <canvas id="elev-canvas" width="560" height="110"></canvas>
-      </div>
-
-      <!-- 個人登頂／到訪紀錄與行山筆記（已修復強制隱藏問題） -->
+      <!-- 個人登頂／到訪紀錄與行山筆記 -->
       <div class="log-box" id="personal-log-box" style="display:none;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
           <span style="font-size:12px; font-weight:800;" id="personal-log-title">🏅 曾經登頂日期（最近 5 次）</span>
@@ -401,7 +399,7 @@
       </div>
 
       <button type="button" class="btn-check" id="sheet-check-btn" onclick="toggleCurrentItem()">✓ 標記為已完成</button>
-      <button type="button" class="btn-gpx-export" id="sheet-gpx-btn" style="display:none;" onclick="exportCurrentRouteGPX()">📥 匯出 Garmin 導航 GPX（含高程及沿途航點）</button>
+      <button type="button" class="btn-gpx-export" id="sheet-gpx-btn" style="display:none;" onclick="exportCurrentRouteGPX()">📥 匯出 Garmin 導航 GPX（含沿途航點）</button>
       <button type="button" class="btn-check" style="background:#edf2ef; color:#2c3e35; margin-top:8px;" onclick="closeSheet()">關閉此視窗</button>
     </div>
   </section>
@@ -413,7 +411,7 @@
         <h2 style="font-size:17px;">🔍 全域快速搜尋（香港＋日本）</h2>
         <button type="button" class="circle-icon-btn circle-icon-close" onclick="closeQuickSearchModal()" aria-label="關閉搜尋">✕</button>
       </div>
-      <input type="search" id="global-search-input" class="note-input" style="font-size:14px; padding:10px 12px;" placeholder="輸入山峰、標高柱、路線或日本名山／城／温泉..." oninput="onGlobalSearchInput(this.value)" />
+      <input type="search" id="global-search-input" class="note-input" style="font-size:14px; padding:10px 12px;" placeholder="輸入山峰、標高柱、路線或日本名山／城／温泉（按 Enter 跳轉首筆）..." oninput="onGlobalSearchInput(this.value)" onkeydown="if(event.key==='Enter'){runFirstQuickSearchResult();}" />
       <div id="global-search-results" style="max-height:55dvh; overflow-y:auto; margin-top:10px; display:grid; gap:6px;">
         <div style="font-size:12px; color:#64748b; padding:8px;">輸入關鍵字即時搜尋香港百登、210 標高柱、遠足徑、其他路線及日本 501 個地點...</div>
       </div>
@@ -455,12 +453,22 @@
         <button type="button" class="circle-icon-btn circle-icon-close" onclick="closeRosterModal()" aria-label="關閉名冊">✕</button>
       </div>
       <div style="display:flex; gap:5px; margin-bottom:12px; flex-wrap:wrap;" role="tablist">
-        <button type="button" class="btn btn-primary" id="roster-tab-hk100" onclick="switchRosterTab('hk100')" style="flex:1; min-width:72px; justify-content:center; padding:7px 6px;">香港百登</button>
-        <button type="button" class="btn" id="roster-tab-trig" onclick="switchRosterTab('trig')" style="flex:1; min-width:72px; justify-content:center; padding:7px 6px;">標高柱</button>
-        <button type="button" class="btn" id="roster-tab-jp" onclick="switchRosterTab('jp')" style="flex:1; min-width:72px; justify-content:center; padding:7px 6px;">日本</button>
-        <button type="button" class="btn" id="roster-tab-challenge" onclick="switchRosterTab('challenge')" style="flex:1; min-width:72px; justify-content:center; padding:7px 6px;">其他路線</button>
-        <button type="button" class="btn" id="roster-tab-trail" onclick="switchRosterTab('trail')" style="flex:1; min-width:72px; justify-content:center; padding:7px 6px;">遠足古道</button>
-        <button type="button" class="btn" id="roster-tab-gpx" onclick="switchRosterTab('gpx')" style="flex:1; min-width:72px; justify-content:center; padding:7px 6px;">軌跡/備份</button>
+        <button type="button" class="btn" id="roster-tab-stats" onclick="switchRosterTab('stats')" style="flex:1; min-width:66px; justify-content:center; padding:7px 5px;">📊 總覽</button>
+        <button type="button" class="btn btn-primary" id="roster-tab-hk100" onclick="switchRosterTab('hk100')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">香港百登</button>
+        <button type="button" class="btn" id="roster-tab-trig" onclick="switchRosterTab('trig')" style="flex:1; min-width:66px; justify-content:center; padding:7px 5px;">標高柱</button>
+        <button type="button" class="btn" id="roster-tab-jp" onclick="switchRosterTab('jp')" style="flex:1; min-width:60px; justify-content:center; padding:7px 5px;">日本</button>
+        <button type="button" class="btn" id="roster-tab-challenge" onclick="switchRosterTab('challenge')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">其他路線</button>
+        <button type="button" class="btn" id="roster-tab-trail" onclick="switchRosterTab('trail')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">遠足古道</button>
+        <button type="button" class="btn" id="roster-tab-gpx" onclick="switchRosterTab('gpx')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">軌跡/備份</button>
+      </div>
+
+      <!-- 個人足跡統計總覽頁 -->
+      <div id="roster-page-stats" style="display:none;">
+        <div class="stats-grid" id="stats-summary-grid"></div>
+        <div class="region-bars-box">
+          <div style="font-size:12.5px; font-weight:800; color:var(--pine-950); margin-bottom:4px;">🗺️ 香港百登八大地區完成進度</div>
+          <div id="stats-region-bars"></div>
+        </div>
       </div>
 
       <!-- 香港百登頁 -->
@@ -704,6 +712,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="./app.js?v=51"></script>
+  <script src="./app.js?v=52"></script>
 </body>
 </html>
