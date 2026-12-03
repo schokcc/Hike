@@ -1,0 +1,3765 @@
+/* ============================================================================
+ * 山遊誌 Trail Journal · v5.0 Core Application
+ * ============================================================================ */
+
+/**
+ * 0. 通用工具函式（XSS 防護、防抖、非阻塞 Toast、剪貼簿相容、距離與日落計算）
+ */
+function escapeHtml(str) {
+  return String(str == null ? "" : str).replace(/[&<>"']/g, m => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[m]));
+}
+
+function escapeXml(str) {
+  return String(str == null ? "" : str).replace(/[<>&'"]/g, c => ({
+    "<": "&lt;",
+    ">": "&gt;",
+    "&": "&amp;",
+    "'": "&apos;",
+    '"': "&quot;"
+  }[c]));
+}
+
+function debounce(fn, waitMs = 150) {
+  let timer = null;
+  return function(...args) {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn.apply(this, args), waitMs);
+  };
+}
+
+function showToast(message, type = "info", durationMs = 3200) {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  const item = document.createElement("div");
+  item.className = `toast-item ${type}`;
+  item.textContent = message;
+  container.appendChild(item);
+
+  // 限制同時顯示最多 3 條
+  while (container.children.length > 3) {
+    container.firstElementChild.remove();
+  }
+
+  setTimeout(() => {
+    item.classList.add("fade-out");
+    setTimeout(() => item.remove(), 240);
+  }, durationMs);
+}
+
+async function copyTextWithFallback(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.cssText = "position:fixed;left:-9999px;top:0;";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function getDistanceMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const rad = Math.PI / 180;
+  const dLat = (lat2 - lat1) * rad;
+  const dLon = (lon2 - lon1) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLon / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getSunsetTime(lat, lng, tzOffsetHours = 8) {
+  const now = new Date();
+  const startOfYear = new Date(now.getFullYear(), 0, 0);
+  const dayOfYear = Math.floor((now - startOfYear) / 86400000);
+  const rad = Math.PI / 180;
+
+  // 太陽赤緯與均時差（Equation of Time，誤差約 ±1-2 分鐘）
+  const B = (2 * Math.PI * (dayOfYear - 81)) / 365;
+  const eotMinutes = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
+  const decl = 23.44 * Math.sin(B);
+
+  const cosHa = (Math.sin(rad * -0.833) - Math.sin(rad * lat) * Math.sin(rad * decl)) /
+    (Math.cos(rad * lat) * Math.cos(rad * decl));
+  const clamped = Math.max(-1, Math.min(1, cosHa));
+  const hourAngleDeg = Math.acos(clamped) / rad;
+
+  const tzMeridian = tzOffsetHours * 15;
+  const solarNoonHours = 12 + (tzMeridian - lng) / 15 - eotMinutes / 60;
+  const sunsetHours = solarNoonHours + hourAngleDeg / 15;
+
+  let totalMins = Math.round(sunsetHours * 60);
+  totalMins = ((totalMins % 1440) + 1440) % 1440;
+  const hh = Math.floor(totalMins / 60);
+  const mm = totalMins % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+
+function formatDuration(hours) {
+  const h = Number(hours) || 0;
+  if (h < 1) return `${Math.max(5, Math.round(h * 60))} 分鐘`;
+  return `${Number(h.toFixed(1))} 小時`;
+}
+
+function formatStars(val) {
+  const n = Number(val);
+  if (!isFinite(n)) return "★ (–)";
+  const full = Math.floor(n);
+  const half = (n % 1) >= 0.5 ? "½" : "";
+  return "★".repeat(full) + half + ` (${n.toFixed(1)})`;
+}
+
+function cleanRegionLabel(reg) {
+  const r = String(reg || "").split("·")[0].trim();
+  return r === "西貢" ? "新界東" : r;
+}
+
+function matchRegionStrict(peakRegion, filterRegion) {
+  if (!filterRegion || filterRegion === "all") return true;
+  return cleanRegionLabel(peakRegion) === filterRegion;
+}
+
+function splitSupplyToilet(raw) {
+  if (!raw || raw === "沒有資料 / 待補") {
+    return { supply: "沒有資料 / 待補", toilet: "沒有資料 / 待補" };
+  }
+  const s = String(raw);
+  let supply = s;
+  let toilet = "沒有資料 / 待補";
+  const toiletMatch = s.match(/廁所[：:]?\s*([^；;。\n]+)/);
+  const supplyMatch = s.match(/補給[：:]?\s*([^；;。\n]+)/);
+  if (toiletMatch) toilet = toiletMatch[1].trim();
+  if (supplyMatch) {
+    supply = supplyMatch[1].trim();
+  } else if (toiletMatch) {
+    supply = s.replace(/[；;]?\s*廁所[：:]?[^；;。\n]*/g, "").replace(/補給[：:]?/g, "").trim() || "沒有資料 / 待補";
+  }
+  if (!supply) supply = "沒有資料 / 待補";
+  if (!toilet) toilet = "沒有資料 / 待補";
+  return { supply, toilet };
+}
+
+/**
+ * 1. iOS PWA Standalone 安全區域處理（單一 #status-bar-fill，杜絕雙倍間距）
+ */
+(function detectPwaStandalone() {
+  try {
+    const standalone = (window.navigator.standalone === true)
+      || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches)
+      || (window.matchMedia && window.matchMedia("(display-mode: fullscreen)").matches);
+    if (!standalone) return;
+
+    document.documentElement.classList.add("pwa-standalone");
+    if (document.body) document.body.classList.add("pwa-standalone");
+
+    function measureSafeTop() {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none;";
+      document.body.appendChild(probe);
+      let h = probe.getBoundingClientRect().height || 0;
+      probe.remove();
+      if (h < 1 && window.screen) {
+        const shortSide = Math.min(window.screen.width, window.screen.height);
+        const longSide = Math.max(window.screen.width, window.screen.height);
+        const ratio = longSide / Math.max(shortSide, 1);
+        if (ratio > 1.9 && shortSide >= 375) {
+          h = (shortSide >= 390) ? 54 : 44;
+        }
+      }
+      return Math.round(h);
+    }
+
+    function applyInset() {
+      const h = measureSafeTop();
+      document.documentElement.style.setProperty("--safe-top", `${h}px`);
+      const fill = document.getElementById("status-bar-fill");
+      if (fill) {
+        fill.style.display = "block";
+        fill.style.height = `${h}px`;
+        fill.style.minHeight = `${h}px`;
+      }
+      try {
+        if (typeof map !== "undefined" && map && map.invalidateSize) {
+          map.invalidateSize({ pan: false });
+        }
+      } catch (_) {}
+    }
+
+    applyInset();
+    setTimeout(applyInset, 120);
+    window.addEventListener("resize", applyInset, { passive: true });
+    window.addEventListener("orientationchange", () => setTimeout(applyInset, 280), { passive: true });
+  } catch (_) {}
+})();
+
+/**
+ * 2. 全域資料、狀態與 IndexedDB 雙重備份防丟失機制
+ */
+let HK100_DATA = [];
+let PEAKS_DATA = [];
+let ALL_PEAKS_ELEV = [];
+let TRAILS_4_DATA = [];
+let CHALLENGE_DATA = [];
+let POSTS_DATA = [];
+let SEASONAL_DATA = [];
+let JAPAN_LAYERS = {};
+let japanLayersLoaded = false;
+let japanLayersLoadingPromise = null;
+
+const JP_ALLOWED_CATS = ["hyaku", "nihyaku", "sanbyaku", "shiro", "onsen"];
+
+let japanLayerVisibility = (() => {
+  try {
+    const saved = JSON.parse(localStorage.getItem("jp_layer_vis") || "null");
+    if (saved && typeof saved === "object") {
+      const clean = {};
+      JP_ALLOWED_CATS.forEach(k => { clean[k] = saved[k] !== false; });
+      return clean;
+    }
+  } catch (_) {}
+  return { hyaku: true, nihyaku: true, sanbyaku: true, shiro: true, onsen: true };
+})();
+
+let appMode = localStorage.getItem("hk_atlas_mode") === "jp" ? "jp" : "hk";
+const HK_DEFAULT_VP = { center: [22.3529, 114.1869], zoom: 12 };
+const JP_DEFAULT_VP = { center: [35.3606, 138.7274], zoom: 6 };
+const JP_MAX_BOUNDS = [[20.0, 121.0], [47.5, 155.0]];
+
+const savedModeViewports = {
+  hk: { center: [...HK_DEFAULT_VP.center], zoom: HK_DEFAULT_VP.zoom },
+  jp: { center: [...JP_DEFAULT_VP.center], zoom: JP_DEFAULT_VP.zoom }
+};
+
+const STORAGE_KEY = "hk_hiking_atlas_v3";
+const IDB_NAME = "TrailJournalDB";
+const IDB_STORE = "stateBackup";
+
+function defaultAppState() {
+  return {
+    climbDates: {},
+    peakMemos: {},
+    completedTrails: [],
+    completedChallenges: [],
+    gpxLogs: [],
+    customOverrides: {},
+    savedPlans: []
+  };
+}
+
+let appState = (() => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return Object.assign(defaultAppState(), JSON.parse(raw));
+  } catch (_) {}
+  return defaultAppState();
+})();
+
+function openIdb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject();
+    const req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+    };
+    req.onsuccess = e => resolve(e.target.result);
+    req.onerror = () => reject();
+  });
+}
+
+async function mirrorStateToIdb(stateObj) {
+  try {
+    const db = await openIdb();
+    const tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).put(JSON.stringify(stateObj), STORAGE_KEY);
+  } catch (_) {}
+}
+
+async function tryRecoverFromIdbIfEmpty() {
+  if (localStorage.getItem(STORAGE_KEY)) return;
+  try {
+    const db = await openIdb();
+    await new Promise(resolve => {
+      const tx = db.transaction(IDB_STORE, "readonly");
+      const req = tx.objectStore(IDB_STORE).get(STORAGE_KEY);
+      req.onsuccess = () => {
+        if (req.result) {
+          try {
+            appState = Object.assign(defaultAppState(), JSON.parse(req.result));
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+          } catch (_) {}
+        }
+        resolve();
+      };
+      req.onerror = () => resolve();
+    });
+  } catch (_) {}
+}
+
+function isPeakDone(id) {
+  return Array.isArray(appState.climbDates[id]) && appState.climbDates[id].length > 0;
+}
+
+function saveState(opts = {}) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+  } catch (_) {
+    showToast("⚠️ 儲存空間已滿，請在「名冊 → 軌跡/備份」刪除舊軌跡或匯出備份。", "error", 5000);
+  }
+  mirrorStateToIdb(appState);
+  updateDashboard();
+  if (opts.skipMap) return;
+  if (appMode === "jp") {
+    if (!opts.peaksOnly && !opts.trailsOnly) renderJapanLayers();
+    else renderJapanLayers();
+    return;
+  }
+  if (opts.peaksOnly) {
+    renderPeakMarkers();
+  } else if (opts.trailsOnly) {
+    renderTrailLayers();
+    renderChallengeLayer();
+  } else {
+    renderAllLayers();
+  }
+}
+
+/**
+ * 3. 初始化地圖、香港地政總署底圖、日本國土地理院底圖及高效能 Canvas 渲染器
+ */
+const bootVp = appMode === "jp" ? JP_DEFAULT_VP : HK_DEFAULT_VP;
+const map = L.map("map", {
+  center: bootVp.center,
+  zoom: bootVp.zoom,
+  minZoom: appMode === "jp" ? 5 : 10,
+  maxZoom: 18,
+  zoomControl: false
+});
+
+const trailCanvasRenderer = L.canvas({ padding: 0.5, tolerance: 12 });
+const jpCanvasRenderer = L.canvas({ padding: 0.5, tolerance: 8 });
+
+const landsdTopoBase = L.tileLayer("https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/basemap/wgs84/{z}/{x}/{y}.png", {
+  maxNativeZoom: 17, maxZoom: 18, attribution: "&copy; 香港地政總署"
+});
+const landsdLabelTC = L.tileLayer("https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/label/hk/tc/wgs84/{z}/{x}/{y}.png", {
+  maxNativeZoom: 17, maxZoom: 18
+});
+const landsdTopoGroup = L.layerGroup([landsdTopoBase, landsdLabelTC]);
+
+const openTopoBase = L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+  maxNativeZoom: 16, maxZoom: 18, attribution: "&copy; OpenTopoMap (CC-BY-SA)"
+});
+const openTopoGroup = L.layerGroup([openTopoBase, landsdLabelTC]);
+
+const landsdImageryBase = L.tileLayer("https://mapapi.geodata.gov.hk/gs/api/v1.0.0/xyz/imagery/wgs84/{z}/{x}/{y}.png", {
+  maxNativeZoom: 17, maxZoom: 18, attribution: "&copy; 香港地政總署"
+});
+const landsdImageryGroup = L.layerGroup([landsdImageryBase, landsdLabelTC]);
+
+const esriBase = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+  maxNativeZoom: 15, maxZoom: 18, attribution: "&copy; Esri"
+});
+const esriHill = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}", {
+  maxNativeZoom: 15, maxZoom: 18, opacity: 0.48
+});
+const esriGroup = L.layerGroup([esriBase, esriHill, landsdLabelTC]);
+
+const gsiStd = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", {
+  maxNativeZoom: 18, maxZoom: 18, attribution: "&copy; 国土地理院"
+});
+const gsiPale = L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png", {
+  maxNativeZoom: 18, maxZoom: 18, attribution: "&copy; 国土地理院"
+});
+const osmWorld = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxNativeZoom: 19, maxZoom: 19, attribution: "&copy; OpenStreetMap"
+});
+const gsiGroup = L.layerGroup([gsiStd]);
+const gsiPaleGroup = L.layerGroup([gsiPale]);
+const osmGroup = L.layerGroup([osmWorld]);
+const openTopoWorldGroup = L.layerGroup([openTopoBase]);
+
+const contourHillshadeOverlay = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}", {
+  maxNativeZoom: 15, maxZoom: 18, opacity: 0.34
+});
+
+if (appMode === "jp") gsiGroup.addTo(map);
+else landsdTopoGroup.addTo(map);
+
+const ALL_BASEMAPS = [landsdTopoGroup, openTopoGroup, landsdImageryGroup, esriGroup, gsiGroup, gsiPaleGroup, osmGroup, openTopoWorldGroup];
+
+function switchBasemap(val) {
+  ALL_BASEMAPS.forEach(g => { if (map.hasLayer(g)) map.removeLayer(g); });
+  const mapping = {
+    landsd_topo: landsdTopoGroup,
+    opentopo_contour: openTopoGroup,
+    landsd_imagery: landsdImageryGroup,
+    esri: esriGroup,
+    gsi_std: gsiGroup,
+    gsi_pale: gsiPaleGroup,
+    osm: osmGroup,
+    opentopo_world: openTopoWorldGroup
+  };
+  const active = mapping[val] || esriGroup;
+  map.addLayer(active);
+  if (active.eachLayer) {
+    active.eachLayer(sub => { if (sub && typeof sub.redraw === "function") sub.redraw(); });
+  }
+}
+
+function toggleLayerPanel(forceState) {
+  const panel = document.getElementById("layer-panel");
+  const btn = document.getElementById("btn-layer-toggle");
+  if (!panel) return;
+  const open = typeof forceState === "boolean" ? forceState : !panel.classList.contains("open");
+  panel.classList.toggle("open", open);
+  if (btn) btn.setAttribute("aria-expanded", String(open));
+}
+
+function toggleContourOverlay(checked) {
+  if (checked) {
+    if (!map.hasLayer(contourHillshadeOverlay)) map.addLayer(contourHillshadeOverlay);
+  } else {
+    if (map.hasLayer(contourHillshadeOverlay)) map.removeLayer(contourHillshadeOverlay);
+  }
+}
+
+const layers = {
+  hk100: L.markerClusterGroup({
+    maxClusterRadius: 32,
+    spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false,
+    iconCreateFunction: c => L.divIcon({
+      html: `<div>${c.getChildCount()}</div>`,
+      className: "cluster-hk100",
+      iconSize: [40, 40]
+    })
+  }).addTo(map),
+  peaks: L.markerClusterGroup({
+    maxClusterRadius: 36,
+    spiderfyOnMaxZoom: true,
+    showCoverageOnHover: false
+  }),
+  seasonal: L.layerGroup().addTo(map),
+  maclehose: L.layerGroup().addTo(map),
+  wilson: L.layerGroup().addTo(map),
+  lantau: L.layerGroup().addTo(map),
+  hktrail: L.layerGroup().addTo(map),
+  ancient: L.layerGroup().addTo(map),
+  country: L.layerGroup(),
+  posts: L.layerGroup(),
+  challenge: L.layerGroup().addTo(map),
+  planner: L.layerGroup().addTo(map),
+  plannerNodes: L.layerGroup().addTo(map),
+  gpxTrack: L.layerGroup().addTo(map),
+  userLoc: L.layerGroup().addTo(map)
+};
+
+function syncLayers() {
+  const mapPairs = [
+    ["toggle-hk100", "hk100"],
+    ["toggle-peaks", "peaks"],
+    ["toggle-seasonal", "seasonal"],
+    ["toggle-maclehose", "maclehose"],
+    ["toggle-wilson", "wilson"],
+    ["toggle-lantau", "lantau"],
+    ["toggle-hktrail", "hktrail"],
+    ["toggle-ancient", "ancient"],
+    ["toggle-country", "country"],
+    ["toggle-challenge", "challenge"],
+    ["toggle-posts", "posts"]
+  ];
+  mapPairs.forEach(([cbId, layerKey]) => {
+    const cb = document.getElementById(cbId);
+    const layer = layers[layerKey];
+    if (!cb || !layer) return;
+    if (cb.checked) {
+      if (!map.hasLayer(layer)) map.addLayer(layer);
+    } else {
+      if (map.hasLayer(layer)) map.removeLayer(layer);
+    }
+  });
+  renderVisiblePosts();
+}
+
+function setAllLayers(on) {
+  if (appMode === "jp") {
+    JP_ALLOWED_CATS.forEach(lid => {
+      const cb = document.getElementById("jp-toggle-" + lid);
+      if (cb) cb.checked = !!on;
+      toggleJapanLayer(lid, !!on);
+    });
+    return;
+  }
+  const ids = [
+    "toggle-hk100", "toggle-peaks", "toggle-seasonal",
+    "toggle-maclehose", "toggle-wilson", "toggle-lantau", "toggle-hktrail",
+    "toggle-ancient", "toggle-country", "toggle-challenge", "toggle-posts"
+  ];
+  ids.forEach(id => {
+    const cb = document.getElementById(id);
+    if (cb) cb.checked = !!on;
+  });
+  syncLayers();
+}
+
+function resetModeViewport() {
+  const vp = appMode === "jp" ? JP_DEFAULT_VP : HK_DEFAULT_VP;
+  savedModeViewports[appMode] = { center: [...vp.center], zoom: vp.zoom };
+  map.setView(vp.center, vp.zoom);
+}
+
+// 地圖事件：點擊規劃點 + 視口移動更新標距柱／連走交匯點／記憶視角
+map.on("click", function(e) {
+  const panel = document.getElementById("layer-panel");
+  if (panel && panel.classList.contains("open")) {
+    toggleLayerPanel(false);
+  }
+  if (plannerMode && appMode !== "jp") {
+    addCustomMapClickPoint(e.latlng);
+  }
+});
+
+const handleViewportChange = debounce(() => {
+  try {
+    const c = map.getCenter();
+    savedModeViewports[appMode] = { center: [c.lat, c.lng], zoom: map.getZoom() };
+  } catch (_) {}
+  if (appMode === "hk") {
+    renderVisiblePosts();
+    if (plannerMode) renderPlannerJunctionNodes();
+  }
+}, 140);
+
+map.on("moveend zoomend", handleViewportChange);
+
+// 點擊外部關閉圖層面板 & Escape 鍵快捷關閉
+document.addEventListener("click", function(e) {
+  const panel = document.getElementById("layer-panel");
+  const btn = document.getElementById("btn-layer-toggle");
+  if (!panel || !panel.classList.contains("open")) return;
+  if (!panel.contains(e.target) && (!btn || !btn.contains(e.target))) {
+    toggleLayerPanel(false);
+  }
+});
+
+document.addEventListener("keydown", function(e) {
+  if (e.key !== "Escape") return;
+  const quickSearch = document.getElementById("quick-search-modal");
+  const sosModal = document.getElementById("sos-modal");
+  const rosterModal = document.getElementById("roster-modal");
+  const mobileFilter = document.getElementById("mobile-filter-modal");
+  const layerPanel = document.getElementById("layer-panel");
+
+  if (quickSearch && quickSearch.classList.contains("open")) return closeQuickSearchModal();
+  if (sosModal && sosModal.classList.contains("open")) return closeSosModal();
+  if (rosterModal && rosterModal.classList.contains("open")) return closeRosterModal();
+  if (mobileFilter && mobileFilter.classList.contains("open")) return closeMobileFilterModal();
+  if (layerPanel && layerPanel.classList.contains("open")) return toggleLayerPanel(false);
+  if (sheetState !== "closed") closeSheet();
+});
+
+/**
+ * 4. 真實拓撲山徑網格（背景預載 + 預篩交匯點索引 + 連通分量預檢 + 1.15x Weighted A*）
+ */
+let trailGraphNodes = [];
+let trailGraphAdj = [];
+let trailGraphComp = null;
+let trailGraphHash = null;
+let trailJunctionIndices = [];
+let routingGraphLoaded = false;
+let routingGraphLoadingPromise = null;
+const GRAPH_CELL = 0.00025;
+const MAX_SNAP_RADIUS_M = 300;
+
+function graphCellKey(lat, lng) {
+  return `${Math.floor(lat / GRAPH_CELL)},${Math.floor(lng / GRAPH_CELL)}`;
+}
+
+function computeGraphComponents() {
+  const n = trailGraphNodes.length;
+  trailGraphComp = new Int32Array(n).fill(-1);
+  let compId = 0;
+  const queue = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (trailGraphComp[i] !== -1) continue;
+    let head = 0, tail = 0;
+    trailGraphComp[i] = compId;
+    queue[tail++] = i;
+    while (head < tail) {
+      const u = queue[head++];
+      const edges = trailGraphAdj[u] || [];
+      for (let e = 0; e < edges.length; e++) {
+        const v = edges[e].to;
+        if (trailGraphComp[v] === -1) {
+          trailGraphComp[v] = compId;
+          queue[tail++] = v;
+        }
+      }
+    }
+    compId++;
+  }
+}
+
+function buildTrailGraphHash() {
+  trailGraphHash = new Map();
+  trailJunctionIndices = [];
+  for (let i = 0; i < trailGraphNodes.length; i++) {
+    const n = trailGraphNodes[i];
+    const k = graphCellKey(n.lat, n.lng);
+    let bucket = trailGraphHash.get(k);
+    if (!bucket) {
+      bucket = [];
+      trailGraphHash.set(k, bucket);
+    }
+    bucket.push(i);
+    if (n.trails.size >= 2 || n.isEndpoint) {
+      trailJunctionIndices.push(i);
+    }
+  }
+  computeGraphComponents();
+}
+
+async function loadPrecompiledRoutingGraph() {
+  try {
+    const g = await fetchFirstAvailable(["./osm_routing_graph.json"]);
+    if (!g || !Array.isArray(g.nodes) || !Array.isArray(g.adj)) return false;
+    trailGraphNodes = g.nodes.map(p => ({
+      lat: p[0],
+      lng: p[1],
+      trails: new Set(),
+      isEndpoint: false
+    }));
+    trailGraphAdj = g.adj.map((edges, idx) => {
+      const mapped = (edges || []).map(e => {
+        if (e.n) trailGraphNodes[idx].trails.add(e.n);
+        return { to: e.t, w: e.w, trailName: e.n || "" };
+      });
+      if (mapped.length === 1) trailGraphNodes[idx].isEndpoint = true;
+      return mapped;
+    });
+    buildTrailGraphHash();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function buildTrailRoutingGraphFallback() {
+  trailGraphNodes = [];
+  trailGraphAdj = [];
+  const MERGE = 28;
+  const allTrails = [
+    ...TRAILS_4_DATA.map(t => ({ name: t.trailName || t.section, coords: t.coords || [] })),
+    ...CHALLENGE_DATA.map(c => ({ name: c.name, coords: c.coords || [] }))
+  ];
+  allTrails.forEach(tr => {
+    const coords = tr.coords || [];
+    let prevIdx = -1;
+    for (let i = 0; i < coords.length; i++) {
+      const lat = coords[i][0], lng = coords[i][1];
+      let nodeIdx = -1;
+      for (let j = 0; j < trailGraphNodes.length; j++) {
+        if (Math.abs(trailGraphNodes[j].lat - lat) < 0.00035 &&
+            Math.abs(trailGraphNodes[j].lng - lng) < 0.00035 &&
+            getDistanceMeters(trailGraphNodes[j].lat, trailGraphNodes[j].lng, lat, lng) <= MERGE) {
+          nodeIdx = j;
+          break;
+        }
+      }
+      if (nodeIdx === -1) {
+        nodeIdx = trailGraphNodes.length;
+        trailGraphNodes.push({
+          lat,
+          lng,
+          trails: new Set([tr.name]),
+          isEndpoint: i === 0 || i === coords.length - 1
+        });
+        trailGraphAdj.push([]);
+      } else {
+        trailGraphNodes[nodeIdx].trails.add(tr.name);
+      }
+      if (prevIdx !== -1 && prevIdx !== nodeIdx) {
+        const w = getDistanceMeters(
+          trailGraphNodes[prevIdx].lat, trailGraphNodes[prevIdx].lng,
+          trailGraphNodes[nodeIdx].lat, trailGraphNodes[nodeIdx].lng
+        );
+        if (w <= 800) {
+          trailGraphAdj[prevIdx].push({ to: nodeIdx, w, trailName: tr.name });
+          trailGraphAdj[nodeIdx].push({ to: prevIdx, w, trailName: tr.name });
+        }
+      }
+      prevIdx = nodeIdx;
+    }
+  });
+  buildTrailGraphHash();
+}
+
+async function ensureRoutingGraphReady() {
+  if (routingGraphLoaded) return true;
+  if (routingGraphLoadingPromise) return routingGraphLoadingPromise;
+  routingGraphLoadingPromise = (async () => {
+    const listEl = document.getElementById("planner-peaks-list");
+    if (plannerMode && listEl && !plannedPoints.length) {
+      listEl.innerHTML = `<span class="planner-loading-pill">⏳ 正在載入全港山徑路網拓撲...</span>`;
+    }
+    const ok = await loadPrecompiledRoutingGraph();
+    if (!ok) buildTrailRoutingGraphFallback();
+    routingGraphLoaded = true;
+    if (plannerMode) {
+      updatePlannerUI();
+      renderPlannerJunctionNodes();
+    }
+    return true;
+  })();
+  return routingGraphLoadingPromise;
+}
+
+function findNearestGraphNode(lat, lng, maxSearchM = MAX_SNAP_RADIUS_M) {
+  if (!trailGraphNodes.length) return { idx: -1, dist: Infinity };
+  if (!trailGraphHash) buildTrailGraphHash();
+  const maxCell = Math.ceil(maxSearchM / 28) + 1;
+  const baseI = Math.floor(lat / GRAPH_CELL);
+  const baseJ = Math.floor(lng / GRAPH_CELL);
+  let bestIdx = -1, bestDist = Infinity;
+  for (let rad = 0; rad <= maxCell; rad++) {
+    for (let di = -rad; di <= rad; di++) {
+      for (let dj = -rad; dj <= rad; dj++) {
+        if (rad > 0 && Math.abs(di) !== rad && Math.abs(dj) !== rad) continue;
+        const bucket = trailGraphHash.get(`${baseI + di},${baseJ + dj}`);
+        if (!bucket) continue;
+        for (let b = 0; b < bucket.length; b++) {
+          const i = bucket[b];
+          const d = getDistanceMeters(lat, lng, trailGraphNodes[i].lat, trailGraphNodes[i].lng);
+          if (d < bestDist) { bestDist = d; bestIdx = i; }
+        }
+      }
+    }
+    if (bestIdx >= 0 && bestDist <= maxSearchM) break;
+  }
+  if (bestDist > maxSearchM) return { idx: -1, dist: bestDist };
+  return { idx: bestIdx, dist: bestDist };
+}
+
+function findTrailPathBetweenPoints(ptA, ptB) {
+  const directM = getDistanceMeters(ptA.lat, ptA.lng, ptB.lat, ptB.lng);
+  const start = ptA.nodeIdx !== undefined ? { idx: ptA.nodeIdx, dist: 0 } : findNearestGraphNode(ptA.lat, ptA.lng, MAX_SNAP_RADIUS_M);
+  const end = ptB.nodeIdx !== undefined ? { idx: ptB.nodeIdx, dist: 0 } : findNearestGraphNode(ptB.lat, ptB.lng, MAX_SNAP_RADIUS_M);
+
+  if (start.idx < 0 || end.idx < 0) {
+    return { coords: [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]], distM: directM, disconnected: true, reason: "附近 300m 無已知山徑", trailsUsed: [] };
+  }
+  if (start.idx === end.idx) {
+    return { coords: [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]], distM: Math.max(directM, 20), disconnected: false, trailsUsed: [] };
+  }
+  if (trailGraphComp && trailGraphComp[start.idx] !== trailGraphComp[end.idx]) {
+    return { coords: [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]], distM: directM, disconnected: true, reason: "兩點山徑互不連通", trailsUsed: [] };
+  }
+
+  const n = trailGraphNodes.length;
+  const gScore = new Float64Array(n).fill(Infinity);
+  const prev = new Int32Array(n).fill(-1);
+  const prevTrail = new Array(n).fill("");
+  const closed = new Uint8Array(n);
+  const goalLat = trailGraphNodes[end.idx].lat;
+  const goalLng = trailGraphNodes[end.idx].lng;
+  const HEURISTIC_WEIGHT = 1.15;
+
+  gScore[start.idx] = 0;
+
+  const heapF = [HEURISTIC_WEIGHT * getDistanceMeters(trailGraphNodes[start.idx].lat, trailGraphNodes[start.idx].lng, goalLat, goalLng)];
+  const heapN = [start.idx];
+
+  function heapPush(f, node) {
+    let i = heapN.length;
+    heapF.push(f);
+    heapN.push(node);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heapF[p] <= f) break;
+      heapF[i] = heapF[p];
+      heapN[i] = heapN[p];
+      i = p;
+    }
+    heapF[i] = f;
+    heapN[i] = node;
+  }
+
+  function heapPop() {
+    const top = heapN[0];
+    const lastF = heapF.pop();
+    const lastN = heapN.pop();
+    if (heapN.length > 0) {
+      let i = 0;
+      const half = heapN.length >> 1;
+      while (i < half) {
+        let child = (i << 1) + 1;
+        const right = child + 1;
+        if (right < heapN.length && heapF[right] < heapF[child]) child = right;
+        if (lastF <= heapF[child]) break;
+        heapF[i] = heapF[child];
+        heapN[i] = heapN[child];
+        i = child;
+      }
+      heapF[i] = lastF;
+      heapN[i] = lastN;
+    }
+    return top;
+  }
+
+  while (heapN.length > 0) {
+    const u = heapPop();
+    if (closed[u]) continue;
+    closed[u] = 1;
+    if (u === end.idx) break;
+
+    const curG = gScore[u];
+    const edges = trailGraphAdj[u] || [];
+    for (let e = 0; e < edges.length; e++) {
+      const edge = edges[e];
+      const v = edge.to;
+      if (closed[v]) continue;
+      const tentativeG = curG + edge.w;
+      if (tentativeG < gScore[v]) {
+        gScore[v] = tentativeG;
+        prev[v] = u;
+        prevTrail[v] = edge.trailName || "";
+        const h = HEURISTIC_WEIGHT * getDistanceMeters(trailGraphNodes[v].lat, trailGraphNodes[v].lng, goalLat, goalLng);
+        heapPush(tentativeG + h, v);
+      }
+    }
+  }
+
+  if (gScore[end.idx] === Infinity || gScore[end.idx] <= 0) {
+    return { coords: [[ptA.lat, ptA.lng], [ptB.lat, ptB.lng]], distM: directM, disconnected: true, trailsUsed: [] };
+  }
+
+  const pathIdx = [];
+  const trailsUsed = [];
+  for (let cur = end.idx; cur !== -1; cur = prev[cur]) {
+    pathIdx.push(cur);
+    if (prevTrail[cur] && !trailsUsed.includes(prevTrail[cur])) {
+      trailsUsed.unshift(prevTrail[cur]);
+    }
+    if (pathIdx.length > n) break;
+  }
+  pathIdx.reverse();
+
+  let coords = pathIdx.map(i => [trailGraphNodes[i].lat, trailGraphNodes[i].lng]);
+  if (getDistanceMeters(ptA.lat, ptA.lng, coords[0][0], coords[0][1]) > 25) {
+    coords = [[ptA.lat, ptA.lng], ...coords];
+  }
+  if (getDistanceMeters(ptB.lat, ptB.lng, coords[coords.length - 1][0], coords[coords.length - 1][1]) > 25) {
+    coords = [...coords, [ptB.lat, ptB.lng]];
+  }
+  return {
+    coords,
+    distM: gScore[end.idx] + start.dist + end.dist,
+    disconnected: false,
+    trailsUsed
+  };
+}
+
+/**
+ * 5. 資料載入（移除冗餘 japan_300_peaks.json，日本資料按需延遲載入）
+ */
+async function fetchFirstAvailable(urls) {
+  for (const u of urls) {
+    try {
+      const res = await fetch(u);
+      if (res.ok) return await res.json();
+    } catch (_) {}
+  }
+  return [];
+}
+
+function applyCustomOverrides() {
+  const ov = appState.customOverrides || {};
+  TRAILS_4_DATA.forEach(tr => { if (ov[tr.id]) Object.assign(tr, ov[tr.id]); });
+  CHALLENGE_DATA.forEach(ch => { if (ov[ch.id]) Object.assign(ch, ov[ch.id]); });
+}
+
+async function ensureJapanLayersLoaded() {
+  if (japanLayersLoaded) return JAPAN_LAYERS;
+  if (japanLayersLoadingPromise) return japanLayersLoadingPromise;
+  japanLayersLoadingPromise = (async () => {
+    const rawJpLayers = await fetchFirstAvailable(["./japan_layers.json"]);
+    JAPAN_LAYERS = {};
+    JP_ALLOWED_CATS.forEach(lid => {
+      if (rawJpLayers && rawJpLayers[lid]) {
+        const items = (rawJpLayers[lid].items || []).map(it => {
+          if (lid === "shiro" || lid === "onsen") {
+            const copy = Object.assign({}, it);
+            delete copy.height;
+            return copy;
+          }
+          return it;
+        });
+        JAPAN_LAYERS[lid] = { label: rawJpLayers[lid].label, items };
+      }
+    });
+    japanLayersLoaded = true;
+    updateDashboard();
+    return JAPAN_LAYERS;
+  })();
+  return japanLayersLoadingPromise;
+}
+
+async function loadDatabases() {
+  await tryRecoverFromIdbIfEmpty();
+
+  const [hk100, peaks, trails4, challenge, seasonal, rawPosts] = await Promise.all([
+    fetchFirstAvailable(["./hk100_peaks_v2_clean.json"]),
+    fetchFirstAvailable(["./peaks_v2_clean.json"]),
+    fetchFirstAvailable(["./trails_4_v3.json"]),
+    fetchFirstAvailable(["./challenge_routes_v4.json"]),
+    fetchFirstAvailable(["./seasonal_spots.json"]),
+    fetchFirstAvailable(["./distance_posts_clean.json"])
+  ]);
+
+  HK100_DATA = hk100 || [];
+  PEAKS_DATA = peaks || [];
+  TRAILS_4_DATA = trails4 || [];
+  CHALLENGE_DATA = challenge || [];
+  SEASONAL_DATA = seasonal || [];
+
+  HK100_DATA.forEach(h => { h.region = cleanRegionLabel(h.region); });
+  PEAKS_DATA.forEach(p => { p.region = cleanRegionLabel(p.region); });
+  ALL_PEAKS_ELEV = PEAKS_DATA.concat(HK100_DATA);
+
+  POSTS_DATA = (rawPosts || []).filter(p =>
+    !String(p.trailId || "").startsWith("mb_") &&
+    !String(p.id || "").startsWith("BW") &&
+    !String(p.id || "").startsWith("LX") &&
+    !String(p.trailName || "").includes("越野單車")
+  );
+
+  buildOfflineTrailElevationIndex();
+  applyCustomOverrides();
+  renderSavedPlansUI();
+
+  if (appMode === "jp") {
+    await ensureJapanLayersLoaded();
+  }
+
+  applyAppMode({ isInitialBoot: true });
+
+  // 閒置時背景預載路網拓撲與日本圖層，不阻塞首屏互動
+  const scheduleIdle = window.requestIdleCallback || (cb => setTimeout(cb, 1500));
+  scheduleIdle(() => {
+    ensureRoutingGraphReady();
+    if (!japanLayersLoaded) ensureJapanLayersLoaded();
+  });
+}
+
+/**
+ * 6. 篩選狀態同步與一鍵重設
+ */
+let currentFilter = "all";
+let currentDistFilter = "all";
+let currentTimeFilter = "all";
+let currentSeasonFilter = "current";
+
+function isRouteOnlyFilterActive() {
+  return (
+    currentTimeFilter !== "all" ||
+    currentDistFilter !== "all" ||
+    currentFilter === "easy" ||
+    currentFilter === "medium" ||
+    currentFilter === "hard"
+  );
+}
+
+function setDiffFilter(val) {
+  currentFilter = val;
+  document.querySelectorAll(".filter-chip").forEach(c => c.classList.toggle("active", c.dataset.filter === val));
+  document.querySelectorAll("#m-diff-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === val));
+  updateFilterBadge();
+  renderAllLayers();
+}
+
+function syncFilterControls(type, val) {
+  if (type === "dist") {
+    currentDistFilter = val;
+    document.getElementById("dist-filter").value = val;
+    document.querySelectorAll("#m-dist-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === val));
+  } else if (type === "time") {
+    currentTimeFilter = val;
+    document.getElementById("time-filter").value = val;
+    document.querySelectorAll("#m-time-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === val));
+  } else if (type === "season") {
+    currentSeasonFilter = val;
+    document.getElementById("season-filter").value = val;
+    document.querySelectorAll("#m-season-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === val));
+  }
+  updateFilterBadge();
+  if (type === "season") renderSeasonalLayer();
+  else renderAllLayers();
+}
+
+function resetAllFilters() {
+  currentFilter = "all";
+  currentDistFilter = "all";
+  currentTimeFilter = "all";
+  currentSeasonFilter = "current";
+
+  document.querySelectorAll(".filter-chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
+  document.querySelectorAll("#m-diff-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === "all"));
+  document.querySelectorAll("#m-dist-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === "all"));
+  document.querySelectorAll("#m-time-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === "all"));
+  document.querySelectorAll("#m-season-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === "current"));
+
+  const distSel = document.getElementById("dist-filter");
+  const timeSel = document.getElementById("time-filter");
+  const seasonSel = document.getElementById("season-filter");
+  if (distSel) distSel.value = "all";
+  if (timeSel) timeSel.value = "all";
+  if (seasonSel) seasonSel.value = "current";
+
+  updateFilterBadge();
+  renderAllLayers();
+  showToast("已重設所有篩選條件");
+}
+
+function updateFilterBadge() {
+  let activeCount = 0;
+  if (currentFilter !== "all") activeCount++;
+  if (currentDistFilter !== "all") activeCount++;
+  if (currentTimeFilter !== "all") activeCount++;
+  if (currentSeasonFilter !== "current") activeCount++;
+  const badge = document.getElementById("active-filter-count");
+  if (badge) badge.textContent = activeCount > 0 ? `已選 ${activeCount} 項` : "全部";
+  const resetBtn = document.getElementById("desktop-filter-reset");
+  if (resetBtn) resetBtn.classList.toggle("visible", activeCount > 0);
+}
+
+function openMobileFilterModal() { document.getElementById("mobile-filter-modal").classList.add("open"); }
+function closeMobileFilterModal() { document.getElementById("mobile-filter-modal").classList.remove("open"); }
+
+function passPeakFilter(pk, isDone) {
+  if (isRouteOnlyFilterActive()) return false;
+  if (currentFilter === "completed" && !isDone) return false;
+  if (currentFilter === "unclimbed" && isDone) return false;
+  return true;
+}
+
+function passRouteFilter(distKm, estHours, diff, isDone) {
+  if (currentFilter === "completed" && !isDone) return false;
+  if (currentFilter === "unclimbed" && isDone) return false;
+  if (currentFilter === "easy" && diff > 2.0) return false;
+  if (currentFilter === "medium" && (diff < 2.5 || diff > 3.5)) return false;
+  if (currentFilter === "hard" && diff < 4.0) return false;
+
+  if (currentDistFilter === "short" && distKm >= 5) return false;
+  if (currentDistFilter === "mid" && (distKm < 5 || distKm > 10)) return false;
+  if (currentDistFilter === "long" && distKm <= 10) return false;
+
+  if (currentTimeFilter === "3h" && estHours > 3.0) return false;
+  if (currentTimeFilter === "5h" && (estHours <= 3.0 || estHours > 5.0)) return false;
+  if (currentTimeFilter === "5h+" && estHours <= 5.0) return false;
+  return true;
+}
+
+/**
+ * 7. 分層渲染（Canvas 渲染路線 + 細粒度局部刷新）
+ */
+function addInteractivePolyline(coords, styleOpts, targetGroup, onClickFn) {
+  if (!Array.isArray(coords) || coords.length < 2) return;
+  const line = L.polyline(coords, Object.assign({
+    renderer: trailCanvasRenderer,
+    interactive: true,
+    bubblingMouseEvents: false,
+    smoothFactor: 1.4,
+    lineCap: "round",
+    lineJoin: "round"
+  }, styleOpts)).addTo(targetGroup);
+
+  line.on("click", function(e) {
+    if (e) L.DomEvent.stop(e);
+    if (plannerMode && e && e.latlng) {
+      addCustomMapClickPoint(e.latlng);
+      return;
+    }
+    onClickFn(e && e.latlng ? e.latlng : null);
+  });
+}
+
+function renderPeakMarkers() {
+  if (appMode === "jp") return;
+
+  layers.hk100.clearLayers();
+  const hk100Markers = [];
+  HK100_DATA.forEach(pk => {
+    const isDone = isPeakDone(pk.id);
+    if (!passPeakFilter(pk, isDone)) return;
+    const isPlanned = plannedPoints.some(p => p.id === pk.id);
+
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="hk100-marker ${isDone ? "completed" : ""} ${isPlanned ? "planned" : ""}" title="${escapeHtml(pk.name)} (${pk.height}m)">百</div>`,
+      iconSize: [32, 32],
+      iconAnchor: [16, 16]
+    });
+    const marker = L.marker([pk.lat, pk.lng], { icon });
+    marker.on("click", e => {
+      if (e) L.DomEvent.stop(e);
+      if (plannerMode) addPointToPlanner({ id: pk.id, name: pk.name, lat: pk.lat, lng: pk.lng, height: pk.height });
+      else openPeakDetail(pk, true);
+    });
+    hk100Markers.push(marker);
+  });
+  layers.hk100.addLayers(hk100Markers);
+
+  layers.peaks.clearLayers();
+  const trigMarkers = [];
+  PEAKS_DATA.forEach(peak => {
+    const isDone = isPeakDone(peak.id) || (peak.hk100Id && isPeakDone(peak.hk100Id));
+    if (!passPeakFilter(peak, isDone)) return;
+    const isPlanned = plannedPoints.some(p => p.id === peak.id);
+
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="trig-marker ${isDone ? "completed" : ""} ${isPlanned ? "planned" : ""}" title="${escapeHtml(peak.name)} (${peak.height}m)">▲</div>`,
+      iconSize: [26, 26],
+      iconAnchor: [13, 13]
+    });
+    const marker = L.marker([peak.lat, peak.lng], { icon });
+    marker.on("click", e => {
+      if (e) L.DomEvent.stop(e);
+      if (plannerMode) addPointToPlanner({ id: peak.id, name: peak.name, lat: peak.lat, lng: peak.lng, height: peak.height });
+      else openPeakDetail(peak, false);
+    });
+    trigMarkers.push(marker);
+  });
+  layers.peaks.addLayers(trigMarkers);
+}
+
+function renderSeasonalLayer() {
+  if (appMode === "jp") return;
+  layers.seasonal.clearLayers();
+  const curMonth = new Date().getMonth() + 1;
+  SEASONAL_DATA.forEach(sp => {
+    const isSun = sp.spotType === "sunrise_sunset";
+    if (currentSeasonFilter === "sunrise_sunset" && !isSun) return;
+    if (currentSeasonFilter === "sunrise" && (!isSun || !String(sp.sunType || "").includes("日出"))) return;
+    if (currentSeasonFilter === "sunset" && (!isSun || !String(sp.sunType || "").includes("日落"))) return;
+    if (currentSeasonFilter === "current") {
+      if (!isSun && Array.isArray(sp.months) && !sp.months.includes(curMonth)) return;
+    } else if (!["all", "sunrise_sunset", "sunrise", "sunset"].includes(currentSeasonFilter)) {
+      if (isSun || sp.season !== currentSeasonFilter) return;
+    }
+
+    const emoji = isSun
+      ? (String(sp.sunType || "").includes("日落") && !String(sp.sunType || "").includes("日出") ? "🌇" : "🌅")
+      : "🌸";
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="seasonal-marker ${isSun ? "sun" : ""}" title="${escapeHtml(sp.name)}">${emoji}</div>`,
+      iconSize: [32, 32],
+      iconAnchor: [16, 16]
+    });
+    const marker = L.marker([sp.lat, sp.lng], { icon });
+    marker.on("click", e => {
+      if (e) L.DomEvent.stop(e);
+      openSeasonalSheet(sp);
+    });
+    layers.seasonal.addLayer(marker);
+  });
+}
+
+function renderTrailLayers() {
+  if (appMode === "jp") return;
+  ["maclehose", "wilson", "lantau", "hktrail", "ancient", "country"].forEach(g => layers[g].clearLayers());
+  TRAILS_4_DATA.forEach(tr => {
+    if (String(tr.id || "").startsWith("mb_") || String(tr.trailName || "").includes("越野單車")) return;
+    const estH = tr.estHours !== undefined ? tr.estHours : Number((tr.distKm / 3.2).toFixed(2));
+    const isDone = appState.completedTrails.includes(tr.id);
+    if (!passRouteFilter(tr.distKm, estH, tr.diff, isDone)) return;
+
+    const group = layers[tr.trailGroup] ? tr.trailGroup : "country";
+    addInteractivePolyline(tr.coords, {
+      color: tr.color || (group === "ancient" ? "#9333ea" : "#0d9488"),
+      weight: isDone ? 5.5 : (group === "country" ? 3 : 4),
+      opacity: isDone ? 0.95 : 0.82
+    }, layers[group], clickLatLng => openRouteSheet(tr, "trail", clickLatLng));
+  });
+}
+
+function renderChallengeLayer() {
+  if (appMode === "jp") return;
+  layers.challenge.clearLayers();
+  CHALLENGE_DATA.forEach(ch => {
+    const estH = ch.estHours || Number((ch.distKm / 2.6).toFixed(1));
+    const isDone = appState.completedChallenges.includes(ch.id);
+    if (!passRouteFilter(ch.distKm, estH, ch.diff, isDone)) return;
+
+    let drawCoords = ch.coords;
+    if (ch.id === "ch_double_m" && Array.isArray(ch.coords) && ch.coords.length > 20) {
+      drawCoords = ch.coords.slice(0, Math.ceil(ch.coords.length / 2));
+    }
+
+    addInteractivePolyline(drawCoords, {
+      color: isDone ? "#d97706" : "#dc2626",
+      weight: 4,
+      opacity: 0.88,
+      dashArray: isDone ? null : "8, 8"
+    }, layers.challenge, clickLatLng => openRouteSheet(ch, "challenge", clickLatLng));
+  });
+}
+
+function renderAllLayers() {
+  if (appMode === "jp") return;
+  renderPeakMarkers();
+  renderSeasonalLayer();
+  renderTrailLayers();
+  renderChallengeLayer();
+  renderVisiblePosts();
+  renderPlannerJunctionNodes();
+}
+
+function renderVisiblePosts() {
+  layers.posts.clearLayers();
+  const el = document.getElementById("toggle-posts");
+  if (appMode === "jp" || !el || !el.checked || map.getZoom() < 14) return;
+  const bounds = map.getBounds();
+  POSTS_DATA.forEach(pt => {
+    if (bounds.contains([pt.lat, pt.lng])) {
+      const icon = L.divIcon({
+        className: "",
+        html: `<span class="post-badge">${escapeHtml(pt.id)}</span>`,
+        iconSize: [38, 16],
+        iconAnchor: [19, 8]
+      });
+      L.marker([pt.lat, pt.lng], { icon })
+        .bindTooltip(`${pt.trailName} · ${pt.id}`)
+        .addTo(layers.posts);
+    }
+  });
+}
+
+function renderPlannerJunctionNodes() {
+  layers.plannerNodes.clearLayers();
+  if (!plannerMode || appMode === "jp" || map.getZoom() < 12 || !trailJunctionIndices.length) return;
+  const bounds = map.getBounds();
+  const maxRender = map.getZoom() >= 14 ? 600 : 220;
+  let rendered = 0;
+
+  for (let k = 0; k < trailJunctionIndices.length; k++) {
+    const idx = trailJunctionIndices[k];
+    const node = trailGraphNodes[idx];
+    if (!bounds.contains([node.lat, node.lng])) continue;
+
+    const nodeId = `junc_${idx}`;
+    const isSel = plannedPoints.some(p => p.id === nodeId);
+    const label = Array.from(node.trails).slice(0, 2).join("／") + (node.trails.size >= 2 ? " 交匯點" : " 出入口");
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="junction-node ${isSel ? "selected" : ""}"></div>`,
+      iconSize: [14, 14],
+      iconAnchor: [7, 7]
+    });
+    const m = L.marker([node.lat, node.lng], { icon }).bindTooltip(label);
+    m.on("click", e => {
+      L.DomEvent.stop(e);
+      addPointToPlanner({
+        id: nodeId,
+        nodeIdx: idx,
+        name: label,
+        lat: node.lat,
+        lng: node.lng,
+        height: estimatePointElevation(node.lat, node.lng)
+      });
+    });
+    layers.plannerNodes.addLayer(m);
+    if (++rendered >= maxRender) break;
+  }
+}
+
+/**
+ * 8. 兩段式抽屜控制 + 智慧地圖偏移居中
+ */
+const sheetEl = document.getElementById("info-sheet");
+let sheetState = "closed";
+
+function centerMapForHalfSheet(lat, lng, minZoom = 13) {
+  const targetZoom = Math.max(map.getZoom(), minZoom);
+  try {
+    const pt = map.project([lat, lng], targetZoom);
+    const mapH = map.getSize().y || 600;
+    // 將目標點放在螢幕上半部（避開 48% 高度的底部抽屜）
+    const shifted = L.point(pt.x, pt.y + mapH * 0.2);
+    const targetLatLng = map.unproject(shifted, targetZoom);
+    map.flyTo(targetLatLng, targetZoom, { duration: 0.4 });
+  } catch (_) {
+    map.flyTo([lat, lng], targetZoom, { duration: 0.4 });
+  }
+}
+
+function openSheetHalf() {
+  if (!sheetEl) return;
+  sheetEl.classList.remove("full");
+  sheetEl.classList.add("half");
+  sheetState = "half";
+  const hint = document.getElementById("sheet-drag-hint");
+  if (hint) hint.textContent = "▲ 上拉展開 / 下拉關閉";
+}
+
+function openSheetFull() {
+  if (!sheetEl) return;
+  sheetEl.classList.remove("half");
+  sheetEl.classList.add("full");
+  sheetState = "full";
+  const hint = document.getElementById("sheet-drag-hint");
+  if (hint) hint.textContent = "▼ 往下拉收合或按右上角 ✕ 關閉";
+}
+
+function toggleSheetHeight() {
+  if (sheetState === "half") openSheetFull();
+  else openSheetHalf();
+}
+
+let touchStartY = 0;
+document.getElementById("sheet-drag-zone").addEventListener("touchstart", e => {
+  touchStartY = e.touches[0].clientY;
+}, { passive: true });
+
+document.getElementById("sheet-drag-zone").addEventListener("touchend", e => {
+  const deltaY = e.changedTouches[0].clientY - touchStartY;
+  if (deltaY < -30) {
+    openSheetFull();
+  } else if (deltaY > 35) {
+    if (sheetState === "full") openSheetHalf();
+    else closeSheet();
+  }
+});
+
+function switchMobileTab(tab) {
+  document.querySelectorAll(".tab-item").forEach(el => el.classList.remove("active"));
+  if (tab === "map") {
+    document.getElementById("tab-map").classList.add("active");
+    closeRosterModal();
+    closeSosModal();
+    closeQuickSearchModal();
+  }
+}
+
+/**
+ * 9. 拓撲山徑連走規劃器（含一鍵折返、單點移除、已保存路線恢復顯示）
+ */
+let plannerMode = false;
+let plannedPoints = [];
+let currentPlannedCoords = [];
+let plannerSummaryInfo = null;
+let customPointSeq = 0;
+
+function ensurePlannerLayersOnMap() {
+  if (appMode !== "hk") return;
+  if (layers.planner && !map.hasLayer(layers.planner)) map.addLayer(layers.planner);
+  if (layers.plannerNodes && !map.hasLayer(layers.plannerNodes)) map.addLayer(layers.plannerNodes);
+  if (selectedRouteLayer && !map.hasLayer(selectedRouteLayer)) map.addLayer(selectedRouteLayer);
+}
+
+function togglePlannerMode() {
+  if (appMode === "jp") {
+    showToast("日本模式為純景點與名山紀錄，請先切換回香港模式使用連走規劃。", "warn");
+    return;
+  }
+  plannerMode = !plannerMode;
+  document.getElementById("planner-bar").classList.toggle("open", plannerMode);
+  const deskBtn = document.getElementById("planner-toggle-btn-desk");
+  if (deskBtn) deskBtn.classList.toggle("btn-active-mode", plannerMode);
+  const mobTab = document.getElementById("tab-planner");
+  if (mobTab) mobTab.classList.toggle("active", plannerMode);
+
+  if (plannerMode) {
+    ensurePlannerLayersOnMap();
+    ensureRoutingGraphReady();
+    updatePlannerUI();
+    renderPlannerJunctionNodes();
+  } else {
+    layers.plannerNodes.clearLayers();
+  }
+  renderSavedPlansUI();
+  renderPeakMarkers();
+}
+
+function resolveSmartCustomPointName(lat, lng) {
+  let nearestPeak = null, bestD = 180;
+  for (let i = 0; i < ALL_PEAKS_ELEV.length; i++) {
+    const pk = ALL_PEAKS_ELEV[i];
+    if (!pk || pk.lat == null) continue;
+    const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
+    if (d < bestD) { bestD = d; nearestPeak = pk; }
+  }
+  if (nearestPeak) return `${nearestPeak.name}附近`;
+
+  const snapped = findNearestGraphNode(lat, lng, 120);
+  if (snapped.idx >= 0) {
+    const node = trailGraphNodes[snapped.idx];
+    const tName = node && node.trails.size ? Array.from(node.trails)[0] : "";
+    if (tName) return `${tName}中途點`;
+  }
+  customPointSeq++;
+  return `自訂點 ${customPointSeq}`;
+}
+
+function addCustomMapClickPoint(latlng) {
+  if (!latlng) return;
+  const pt = {
+    id: `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    name: resolveSmartCustomPointName(latlng.lat, latlng.lng),
+    lat: latlng.lat,
+    lng: latlng.lng,
+    height: estimatePointElevation(latlng.lat, latlng.lng),
+    isCustomFreePoint: true
+  };
+  plannedPoints.push(pt);
+  updatePlannerUI();
+  renderPeakMarkers();
+  renderPlannerJunctionNodes();
+}
+
+function addPointToPlanner(pt) {
+  if (plannedPoints.length && plannedPoints[plannedPoints.length - 1].id === pt.id) return;
+  plannedPoints.push(pt);
+  updatePlannerUI();
+  renderPeakMarkers();
+  renderPlannerJunctionNodes();
+}
+
+function removePlannerPointAt(index) {
+  if (index < 0 || index >= plannedPoints.length) return;
+  plannedPoints.splice(index, 1);
+  updatePlannerUI();
+  renderPeakMarkers();
+  renderPlannerJunctionNodes();
+}
+
+function undoPlannerPoint() {
+  if (!plannedPoints.length) return;
+  plannedPoints.pop();
+  updatePlannerUI();
+  renderPeakMarkers();
+  renderPlannerJunctionNodes();
+}
+
+function mirrorPlannerOutAndBack() {
+  if (plannedPoints.length < 2) {
+    return showToast("請先選擇至少 2 個節點，再按「折返」生成原路往返路線！", "warn");
+  }
+  const returnLeg = plannedPoints.slice(0, -1).reverse().map(p => Object.assign({}, p));
+  plannedPoints.push(...returnLeg);
+  updatePlannerUI();
+  renderPeakMarkers();
+  showToast("已生成原路折返行程", "success");
+}
+
+function clearPlanner() {
+  plannedPoints = [];
+  currentPlannedCoords = [];
+  plannerSummaryInfo = null;
+  customPointSeq = 0;
+  layers.planner.clearLayers();
+  updatePlannerUI();
+  renderPeakMarkers();
+  renderPlannerJunctionNodes();
+}
+
+function saveCurrentPlan() {
+  if (plannedPoints.length < 2 || !plannerSummaryInfo) {
+    return showToast("請先在地圖上點選至少 2 個節點建立連走路線！", "warn");
+  }
+  const defaultName = `${plannedPoints[0].name} ➔ ${plannedPoints[plannedPoints.length - 1].name}`;
+  const customName = prompt("請輸入此自訂連走路線名稱（最多保存 5 條）：", defaultName);
+  if (customName === null) return;
+  const finalName = customName.trim() || defaultName;
+
+  if (appState.savedPlans.length >= 5) {
+    if (!confirm("目前已保存 5 條自訂連走，是否覆蓋最舊的一條紀錄？")) return;
+    appState.savedPlans.pop();
+  }
+
+  appState.savedPlans.unshift({
+    id: Date.now(),
+    name: finalName,
+    points: JSON.parse(JSON.stringify(plannedPoints)),
+    distKm: Number(plannerSummaryInfo.estDistKm.toFixed(1)),
+    elevGain: plannerSummaryInfo.elevGain,
+    estHours: Number(plannerSummaryInfo.estHours.toFixed(1))
+  });
+  saveState({ skipMap: true });
+  renderSavedPlansUI();
+  showToast(`✅ 已保存自訂連走：「${finalName}」`, "success");
+}
+
+function loadSavedPlan(planId) {
+  const plan = (appState.savedPlans || []).find(p => p.id === planId);
+  if (!plan || !Array.isArray(plan.points)) return;
+  if (!plannerMode) togglePlannerMode();
+  plannedPoints = JSON.parse(JSON.stringify(plan.points));
+  updatePlannerUI();
+  renderPeakMarkers();
+  renderPlannerJunctionNodes();
+  if (currentPlannedCoords.length >= 2) {
+    map.fitBounds(L.latLngBounds(currentPlannedCoords), { padding: [50, 50] });
+  }
+  showToast(`已載入連走：「${plan.name}」`, "success");
+}
+
+function deleteSavedPlan(planId) {
+  appState.savedPlans = (appState.savedPlans || []).filter(p => p.id !== planId);
+  saveState({ skipMap: true });
+  renderSavedPlansUI();
+  showToast("已刪除保存的連走路線");
+}
+
+function renderSavedPlansUI() {
+  const box = document.getElementById("saved-plans-container");
+  const listEl = document.getElementById("saved-plans-list");
+  if (!box || !listEl) return;
+  const plans = appState.savedPlans || [];
+  if (!plans.length) {
+    box.style.display = "none";
+    listEl.innerHTML = "";
+    return;
+  }
+  // 已修復：原本錯誤設為 "none"，導致已保存路線永遠看不見
+  box.style.display = "block";
+  listEl.innerHTML = plans.map(pl => `
+    <div class="saved-plan-row">
+      <div style="min-width:0; flex:1; cursor:pointer;" onclick="loadSavedPlan(${Number(pl.id)})">
+        <div style="font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📍 ${escapeHtml(pl.name)}</div>
+        <div style="font-size:10px; color:#94a3b8;">${Number(pl.distKm || 0)} km · ↑${Number(pl.elevGain || 0)}m · 約 ${formatDuration(pl.estHours)}</div>
+      </div>
+      <button type="button" onclick="loadSavedPlan(${Number(pl.id)})" style="background:#0284c7; color:#fff; border:none; padding:4px 8px; border-radius:6px; font-size:10.5px; font-weight:700; cursor:pointer;">載入</button>
+      <button type="button" onclick="deleteSavedPlan(${Number(pl.id)})" style="background:rgba(239,68,68,0.28); color:#fecaca; border:none; padding:4px 7px; border-radius:6px; font-size:10.5px; font-weight:700; cursor:pointer;" aria-label="刪除此保存路線">✕</button>
+    </div>
+  `).join("");
+}
+
+function getUserAvgSpeed() {
+  const valid = (appState.gpxLogs || []).filter(g => g.speedKmh > 0);
+  return valid.length ? (valid.reduce((a, b) => a + b.speedKmh, 0) / valid.length) : 3.0;
+}
+
+function findNearestTrailEndpointFacility(lat, lng) {
+  let best = null, bestD = 450;
+  TRAILS_4_DATA.forEach(tr => {
+    if (!Array.isArray(tr.coords) || tr.coords.length < 2) return;
+    if (!tr.transport || tr.transport === "沒有資料 / 待補") return;
+    const pStart = tr.coords[0];
+    const pEnd = tr.coords[tr.coords.length - 1];
+    const minD = Math.min(
+      getDistanceMeters(lat, lng, pStart[0], pStart[1]),
+      getDistanceMeters(lat, lng, pEnd[0], pEnd[1])
+    );
+    if (minD < bestD) {
+      bestD = minD;
+      best = {
+        trailName: tr.section || tr.trailName,
+        transport: tr.transport,
+        supplyToilet: tr.supplyToilet
+      };
+    }
+  });
+  return best;
+}
+
+function updatePlannerUI() {
+  ensurePlannerLayersOnMap();
+  const listEl = document.getElementById("planner-peaks-list");
+  layers.planner.clearLayers();
+  currentPlannedCoords = [];
+
+  if (!plannedPoints.length) {
+    listEl.textContent = "請在地圖上依序點擊 2 個或以上節點以規劃路線...";
+    document.getElementById("plan-dist").textContent = "0.0 km";
+    document.getElementById("plan-elev").textContent = "0 m";
+    document.getElementById("plan-time").textContent = "0 分鐘";
+    plannerSummaryInfo = null;
+    return;
+  }
+
+  plannedPoints.forEach((pt, idx) => {
+    if (pt.isCustomFreePoint) {
+      const icon = L.divIcon({
+        className: "",
+        html: `<div class="custom-pin-node">${idx + 1}</div>`,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10]
+      });
+      L.marker([pt.lat, pt.lng], { icon }).bindTooltip(pt.name).addTo(layers.planner);
+    }
+  });
+
+  listEl.innerHTML = plannedPoints.map((p, i) =>
+    `<button type="button" class="planner-pt-chip" onclick="removePlannerPointAt(${i})" title="點擊移除此途經點">${i + 1}. ${escapeHtml(p.name)} ×</button>`
+  ).join(" ➔ ");
+
+  let totalTrailMeters = 0;
+  let hasDisconnected = false;
+  const usedTrailNames = [];
+
+  for (let i = 1; i < plannedPoints.length; i++) {
+    const seg = findTrailPathBetweenPoints(plannedPoints[i - 1], plannedPoints[i]);
+    totalTrailMeters += seg.distM;
+    seg.trailsUsed.forEach(tn => { if (!usedTrailNames.includes(tn)) usedTrailNames.push(tn); });
+
+    currentPlannedCoords.push(...seg.coords);
+    if (seg.disconnected) {
+      hasDisconnected = true;
+      L.polyline(seg.coords, { color: "#f59e0b", weight: 4, dashArray: "6, 8", opacity: 0.92 }).addTo(layers.planner);
+    } else {
+      L.polyline(seg.coords, { color: "#ffffff", weight: 9, opacity: 0.9 }).addTo(layers.planner);
+      L.polyline(seg.coords, { color: "#0284c7", weight: 5, opacity: 1 }).addTo(layers.planner);
+    }
+  }
+
+  let elevGain = 0, elevLoss = 0;
+  if (currentPlannedCoords.length >= 2) {
+    const eles = currentPlannedCoords.map(([la, ln]) => estimatePointElevation(la, ln));
+    for (let i = 1; i < eles.length; i++) {
+      const diff = eles[i] - eles[i - 1];
+      if (diff > 0) elevGain += diff;
+      else elevLoss += Math.abs(diff);
+    }
+  }
+
+  if (usedTrailNames.length) {
+    listEl.innerHTML += `<div style="color:#7dd3fc;font-size:11px;margin-top:4px;">🥾 途經山徑：${escapeHtml(usedTrailNames.join(" → "))}</div>`;
+  }
+  if (hasDisconnected) {
+    listEl.innerHTML += `<div style="color:#fbbf24;font-size:11px;margin-top:3px;">⚠️ 黃色虛線為自訂非官方連接段</div>`;
+  }
+
+  const estDistKm = totalTrailMeters / 1000;
+  const estHours = (estDistKm / getUserAvgSpeed()) + (elevGain / 600);
+
+  document.getElementById("plan-dist").textContent = `${estDistKm.toFixed(1)} km`;
+  document.getElementById("plan-elev").textContent = `${Math.round(elevGain)} m`;
+  document.getElementById("plan-time").textContent = formatDuration(estHours);
+
+  plannerSummaryInfo = {
+    estDistKm,
+    elevGain: Math.round(elevGain),
+    elevLoss: Math.round(elevLoss),
+    estHours,
+    usedTrailNames,
+    hasDisconnected
+  };
+}
+
+function showPlannerDetail() {
+  if (plannedPoints.length < 2 || !plannerSummaryInfo) {
+    return showToast("請至少選擇 2 個節點以生成連走指引！", "warn");
+  }
+  const startPk = plannedPoints[0];
+  const endPk = plannedPoints[plannedPoints.length - 1];
+  const { estDistKm, elevGain, elevLoss, estHours, usedTrailNames, hasDisconnected } = plannerSummaryInfo;
+  const autoDiff = Number(Math.min(5.0, Math.max(1.5, 1.5 + estDistKm / 6 + elevGain / 450)).toFixed(1));
+
+  activeItem = null;
+  document.getElementById("route-nearest-post-banner").style.display = "none";
+  document.getElementById("custom-facility-editor").style.display = "none";
+  document.getElementById("sheet-gpx-btn").style.display = "none";
+  document.getElementById("personal-log-box").style.display = "none";
+
+  document.getElementById("sheet-title").textContent = `自訂連走：${startPk.name} ➔ ${endPk.name}`;
+  const badgeEl = document.getElementById("sheet-badge");
+  badgeEl.textContent = `共 ${plannedPoints.length} 個途經點`;
+  badgeEl.className = "peak-badge hk100";
+  document.getElementById("sheet-subtitle").textContent = plannedPoints.map(p => p.name).join(" → ");
+
+  const grid = document.getElementById("meta-grid-container");
+  grid.className = "meta-grid";
+  ["meta-box-1", "meta-box-2", "meta-box-3", "meta-box-4"].forEach(id => {
+    document.getElementById(id).style.display = "block";
+  });
+
+  document.getElementById("meta-1-label").textContent = "估算難度";
+  document.getElementById("meta-1-val").textContent = formatStars(autoDiff);
+  document.getElementById("meta-2-label").textContent = "總距離";
+  document.getElementById("meta-2-val").textContent = `${estDistKm.toFixed(1)} km`;
+  document.getElementById("meta-3-label").textContent = "爬升 / 下降";
+  document.getElementById("meta-3-val").textContent = `↑${elevGain}m · ↓${elevLoss}m`;
+  document.getElementById("meta-4-label").textContent = "預計需時";
+  document.getElementById("meta-4-val").textContent = formatDuration(estHours);
+
+  document.getElementById("sheet-terrains").innerHTML = (usedTrailNames.length ? usedTrailNames : ["自訂山徑連走"])
+    .map(t => `<span class="t-tag">🥾 ${escapeHtml(t)}</span>`).join("");
+
+  const startFac = findNearestTrailEndpointFacility(startPk.lat, startPk.lng);
+  const endFac = findNearestTrailEndpointFacility(endPk.lat, endPk.lng);
+  const nearbyPeaks = HK100_DATA.filter(pk =>
+    currentPlannedCoords.some(([la, ln]) =>
+      Math.abs(la - pk.lat) < 0.0035 && Math.abs(ln - pk.lng) < 0.0035 &&
+      getDistanceMeters(la, ln, pk.lat, pk.lng) <= 300
+    )
+  ).map(pk => `${pk.name}(${pk.height}m)`);
+
+  const startTransTxt = (startFac && startFac.transport) ? `${startFac.transport}（鄰近：${startFac.trailName}）` : "沒有資料";
+  const endTransTxt = (endFac && endFac.transport) ? `${endFac.transport}（鄰近：${endFac.trailName}）` : "沒有資料";
+  const a = splitSupplyToilet(startFac?.supplyToilet);
+  const b = splitSupplyToilet(endFac?.supplyToilet);
+  const supplies = [a.supply, b.supply].filter(x => x && x !== "沒有資料 / 待補");
+  const toilets = [a.toilet, b.toilet].filter(x => x && x !== "沒有資料 / 待補");
+
+  document.getElementById("sheet-body").innerHTML = `
+    <div class="info-row">🏔️ <strong>途經百登山峰：</strong>${escapeHtml(nearbyPeaks.length ? nearbyPeaks.join("、") : "沿途無百登主峰")}</div>
+    <div class="info-row">🚌 <strong>起點附近交通（${escapeHtml(startPk.name)}）：</strong>${escapeHtml(startTransTxt)}</div>
+    <div class="info-row">🏁 <strong>終點附近交通（${escapeHtml(endPk.name)}）：</strong>${escapeHtml(endTransTxt)}</div>
+    <div class="info-row">💧 <strong>補給：</strong>${escapeHtml(supplies.length ? [...new Set(supplies)].join("；") : "沒有資料")}</div>
+    <div class="info-row">🚻 <strong>廁所：</strong>${escapeHtml(toilets.length ? [...new Set(toilets)].join("；") : "沒有資料")}</div>
+    ${hasDisconnected ? `<div class="warning-box">⚠️ 路線包含自訂非官方連接段（黃色虛線），出發前請確認地形與路徑狀況。</div>` : ""}
+    <div class="sheet-quick-links">
+      <a class="quick-link-pill" href="https://maps.google.com/?q=${startPk.lat},${startPk.lng}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps 導航至起點</a>
+    </div>
+  `;
+
+  if (currentPlannedCoords.length >= 2) {
+    drawElevationProfile(currentPlannedCoords, estDistKm, elevGain, null);
+  } else {
+    document.getElementById("elev-profile-box").style.display = "none";
+  }
+
+  const btn = document.getElementById("sheet-check-btn");
+  btn.className = "btn-check";
+  btn.textContent = "📥 匯出此連走路線為 GPX 檔案";
+  btn.onclick = exportPlannerGPX;
+
+  openSheetHalf();
+}
+
+function sanitizeGpxFilename(rawName) {
+  const clean = String(rawName || "Route")
+    .replace(/[\/:*?"<>|\s]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_|_$/g, "");
+  const ymd = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  return `HKTrail_${clean}_${ymd}.gpx`;
+}
+
+function buildEnrichedGpxString(routeName, pts, realEles = null, extraWpts = []) {
+  const wptList = [...extraWpts];
+  const seenWptNames = new Set(wptList.map(w => w.name));
+
+  const sampleStep = Math.max(1, Math.floor(pts.length / 250));
+  const sampledPts = pts.filter((_, i) => i % sampleStep === 0 || i === pts.length - 1);
+
+  HK100_DATA.forEach(pk => {
+    if (seenWptNames.has(pk.name)) return;
+    if (sampledPts.some(([la, ln]) => Math.abs(la - pk.lat) < 0.0008 && Math.abs(ln - pk.lng) < 0.0008 && getDistanceMeters(la, ln, pk.lat, pk.lng) <= 65)) {
+      seenWptNames.add(pk.name);
+      wptList.push({ lat: pk.lat, lng: pk.lng, ele: pk.height || 0, name: `${pk.name} (${pk.height}m)`, sym: "Summit" });
+    }
+  });
+
+  PEAKS_DATA.forEach(pk => {
+    if (seenWptNames.has(pk.name)) return;
+    if (sampledPts.some(([la, ln]) => Math.abs(la - pk.lat) < 0.0007 && Math.abs(ln - pk.lng) < 0.0007 && getDistanceMeters(la, ln, pk.lat, pk.lng) <= 55)) {
+      seenWptNames.add(pk.name);
+      wptList.push({ lat: pk.lat, lng: pk.lng, ele: pk.height || 0, name: `${pk.name} 標高柱`, sym: "Summit" });
+    }
+  });
+
+  POSTS_DATA.forEach(pt => {
+    const label = `標距柱 ${pt.id}`;
+    if (seenWptNames.has(label)) return;
+    if (sampledPts.some(([la, ln]) => Math.abs(la - pt.lat) < 0.0006 && Math.abs(ln - pt.lng) < 0.0006 && getDistanceMeters(la, ln, pt.lat, pt.lng) <= 45)) {
+      seenWptNames.add(label);
+      wptList.push({ lat: pt.lat, lng: pt.lng, ele: estimatePointElevation(pt.lat, pt.lng), name: label, sym: "Waypoint" });
+    }
+  });
+
+  const wptsXml = wptList.map(w =>
+    `<wpt lat="${w.lat.toFixed(6)}" lon="${w.lng.toFixed(6)}"><ele>${Math.round(w.ele || 0)}</ele><name>${escapeXml(w.name)}</name><sym>${escapeXml(w.sym || "Waypoint")}</sym></wpt>`
+  ).join("");
+
+  const baseTimeMs = Date.now();
+  const trkptsXml = pts.map(([lat, lng], idx) => {
+    let ele = 0;
+    if (Array.isArray(realEles) && realEles.length === pts.length) {
+      ele = Math.round(Number(realEles[idx]) || 0);
+    } else if (Array.isArray(realEles) && realEles.length >= 2) {
+      const t = (idx / Math.max(1, pts.length - 1)) * (realEles.length - 1);
+      const j = Math.floor(t), f = t - j;
+      const e0 = Number(realEles[j]) || 0;
+      const e1 = Number(realEles[Math.min(j + 1, realEles.length - 1)]) || 0;
+      ele = Math.round(e0 * (1 - f) + e1 * f);
+    } else {
+      ele = estimatePointElevation(lat, lng);
+    }
+    const isoTime = new Date(baseTimeMs + idx * 15000).toISOString();
+    return `<trkpt lat="${lat.toFixed(6)}" lon="${lng.toFixed(6)}"><ele>${ele}</ele><time>${isoTime}</time></trkpt>`;
+  }).join("");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>` +
+    `<gpx version="1.1" creator="TrailJournal" xmlns="http://www.topografix.com/GPX/1/1">` +
+    `<metadata><name>${escapeXml(routeName)}</name><time>${new Date().toISOString()}</time></metadata>` +
+    `${wptsXml}<trk><name>${escapeXml(routeName)}</name><trkseg>${trkptsXml}</trkseg></trk></gpx>`;
+}
+
+function downloadBlob(content, mimeType, filename) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function exportCurrentRouteGPX() {
+  if (!activeItem || !activeItem.data || !Array.isArray(activeItem.data.coords) || activeItem.data.coords.length < 2) {
+    return showToast("此項目暫無完整軌跡座標可匯出。", "warn");
+  }
+  const rt = activeItem.data;
+  const routeTitle = rt.section || rt.name || "香港山徑路線";
+  const startPt = rt.coords[0];
+  const endPt = rt.coords[rt.coords.length - 1];
+  const extraWpts = [
+    { lat: startPt[0], lng: startPt[1], ele: Array.isArray(rt.eles) ? rt.eles[0] : estimatePointElevation(startPt[0], startPt[1]), name: `起點：${routeTitle}`, sym: "Flag, Green" },
+    { lat: endPt[0], lng: endPt[1], ele: Array.isArray(rt.eles) ? rt.eles[rt.eles.length - 1] : estimatePointElevation(endPt[0], endPt[1]), name: `終點：${routeTitle}`, sym: "Flag, Red" }
+  ];
+  const gpx = buildEnrichedGpxString(routeTitle, rt.coords, Array.isArray(rt.eles) ? rt.eles : null, extraWpts);
+  downloadBlob(gpx, "application/gpx+xml", sanitizeGpxFilename(routeTitle));
+  showToast(`📥 已匯出 GPX：${routeTitle}`, "success");
+}
+
+function exportPlannerGPX() {
+  if (plannedPoints.length < 2) return showToast("請至少選擇 2 個節點！", "warn");
+  const pts = currentPlannedCoords.length >= 2 ? currentPlannedCoords : plannedPoints.map(p => [p.lat, p.lng]);
+  const routeTitle = `${plannedPoints[0].name}_至_${plannedPoints[plannedPoints.length - 1].name}`;
+  const extraWpts = plannedPoints.map((p, idx) => ({
+    lat: p.lat,
+    lng: p.lng,
+    ele: p.height || estimatePointElevation(p.lat, p.lng),
+    name: `${idx + 1}. ${p.name}`,
+    sym: idx === 0 ? "Flag, Green" : (idx === plannedPoints.length - 1 ? "Flag, Red" : "Waypoint")
+  }));
+  const gpx = buildEnrichedGpxString(routeTitle, pts, null, extraWpts);
+  downloadBlob(gpx, "application/gpx+xml", sanitizeGpxFilename(routeTitle));
+
+  if (pts.length >= 2) {
+    const step = Math.max(1, Math.floor(pts.length / 400));
+    const stored = pts.filter((_, i) => i % step === 0 || i === pts.length - 1);
+    appState.gpxLogs = appState.gpxLogs || [];
+    appState.gpxLogs.push({
+      id: Date.now(),
+      name: `連走-${plannedPoints[0].name}-${plannedPoints[plannedPoints.length - 1].name}`,
+      displayName: `連走：${plannedPoints.map(p => p.name).join("→")}`,
+      date: new Date().toISOString().slice(0, 10),
+      distKm: Number((document.getElementById("plan-dist").textContent || "0").replace(" km", "")) || 0,
+      elevGain: Number((document.getElementById("plan-elev").textContent || "0").replace(" m", "")) || 0,
+      speedKmh: 0,
+      latlngs: stored,
+      visible: true
+    });
+    saveState({ skipMap: true });
+    renderVisibleGpxTracks();
+    showToast("✅ 已匯出 GPX 並存入「軌跡/備份」", "success", 3800);
+  }
+}
+
+/**
+ * 10. 底部資訊抽屜詳情渲染（山峰、季節賞景、路線、日本地點）
+ */
+let activeItem = null;
+let hoverMarker = null;
+const selectedRouteLayer = L.layerGroup().addTo(map);
+
+function highlightSelectedRoute(coords, clickLatLng = null) {
+  selectedRouteLayer.clearLayers();
+  if (!coords || coords.length < 2) return;
+  const outer = L.polyline(coords, { color: "#ffffff", weight: 10, opacity: 0.92, lineCap: "round", lineJoin: "round" }).addTo(selectedRouteLayer);
+  const inner = L.polyline(coords, { color: "#0ea5e9", weight: 5.5, opacity: 1, lineCap: "round", lineJoin: "round" }).addTo(selectedRouteLayer);
+  if (outer.bringToFront) outer.bringToFront();
+  if (inner.bringToFront) inner.bringToFront();
+
+  try {
+    const bounds = inner.getBounds();
+    if (clickLatLng) {
+      if (!map.getBounds().contains(clickLatLng)) {
+        map.panTo(clickLatLng, { animate: true, duration: 0.35 });
+      }
+    } else if (bounds.isValid()) {
+      map.fitBounds(bounds, { paddingTopLeft: [40, 80], paddingBottomRight: [40, Math.round(window.innerHeight * 0.45)] });
+    }
+  } catch (_) {}
+}
+
+function openPeakById(id, isHk100) {
+  const list = isHk100 ? HK100_DATA : PEAKS_DATA;
+  const pk = list.find(x => x.id === id);
+  if (!pk) return;
+  closeRosterModal();
+  closeSosModal();
+  ensureMode("hk", { skipViewportReset: true });
+  openPeakDetail(pk, isHk100);
+}
+
+function openRouteById(id, rType) {
+  const list = rType === "trail" ? TRAILS_4_DATA : CHALLENGE_DATA;
+  const rt = list.find(x => x.id === id);
+  if (!rt) return;
+  closeRosterModal();
+  ensureMode("hk", { skipViewportReset: true });
+  openRouteSheet(rt, rType);
+}
+
+function openPeakDetail(pk, isHk100) {
+  if (!pk) return;
+  activeItem = { type: "peak", data: pk, isHk100 };
+  selectedRouteLayer.clearLayers();
+  document.getElementById("route-nearest-post-banner").style.display = "none";
+  document.getElementById("custom-facility-editor").style.display = "none";
+  document.getElementById("sheet-gpx-btn").style.display = "none";
+  document.getElementById("elev-profile-box").style.display = "none";
+
+  const isDone = isPeakDone(pk.id) || (pk.hk100Id && isPeakDone(pk.hk100Id));
+  const regShort = cleanRegionLabel(pk.region);
+
+  document.getElementById("sheet-title").textContent = pk.name;
+  const badgeEl = document.getElementById("sheet-badge");
+  badgeEl.textContent = isHk100 ? "香港百登" : `政府標高柱 ${pk.trig || ""}`;
+  badgeEl.className = isHk100 ? "peak-badge hk100" : "peak-badge";
+  document.getElementById("sheet-subtitle").textContent = [
+    regShort,
+    pk.enName || "",
+    `${pk.lat.toFixed(4)}, ${pk.lng.toFixed(4)}`
+  ].filter(Boolean).join(" · ");
+
+  const grid = document.getElementById("meta-grid-container");
+  grid.className = "meta-grid";
+  ["meta-box-1", "meta-box-2", "meta-box-3", "meta-box-4"].forEach(id => {
+    document.getElementById(id).style.display = "block";
+  });
+
+  document.getElementById("meta-1-label").textContent = "海拔高度";
+  document.getElementById("meta-1-val").textContent = `${pk.height} m`;
+  document.getElementById("meta-2-label").textContent = "體能難度";
+  document.getElementById("meta-2-val").textContent = formatStars(pk.diff || 3.0);
+  document.getElementById("meta-3-label").textContent = "風景指數";
+  document.getElementById("meta-3-val").textContent = formatStars(pk.scenery || 4.0);
+  document.getElementById("meta-4-label").textContent = "今日日落";
+  document.getElementById("meta-4-val").textContent = getSunsetTime(pk.lat, pk.lng, 8);
+
+  document.getElementById("sheet-terrains").innerHTML = (pk.terrain || [])
+    .map(t => `<span class="t-tag">⛰️ ${escapeHtml(t)}</span>`).join("");
+
+  const cleanDesc = pk.routeDesc || `位於${regShort}，海拔 ${pk.height} 米。`;
+  const st = splitSupplyToilet(pk.supplyToilet);
+  let bodyHtml = `<div class="info-row">🏔️ <strong>山峰簡介：</strong>${escapeHtml(cleanDesc)}</div>`;
+  if (pk.transport && pk.transport !== "沒有資料 / 待補") {
+    bodyHtml += `<div class="info-row">🚌 <strong>交通指引：</strong>${escapeHtml(pk.transport)}</div>`;
+  }
+  if (st.supply !== "沒有資料 / 待補") {
+    bodyHtml += `<div class="info-row">💧 <strong>補給：</strong>${escapeHtml(st.supply)}</div>`;
+  }
+  if (st.toilet !== "沒有資料 / 待補") {
+    bodyHtml += `<div class="info-row">🚻 <strong>廁所：</strong>${escapeHtml(st.toilet)}</div>`;
+  }
+  bodyHtml += `
+    <div class="sheet-quick-links">
+      <a class="quick-link-pill" href="https://maps.google.com/?q=${pk.lat},${pk.lng}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps 位置</a>
+      <button type="button" class="quick-link-pill" onclick="addPeakDirectlyToPlanner()">🧭 加入連走規劃</button>
+    </div>
+  `;
+  document.getElementById("sheet-body").innerHTML = bodyHtml;
+
+  renderPersonalLogBox(pk.id, false);
+
+  const btn = document.getElementById("sheet-check-btn");
+  btn.className = isDone ? "btn-check done" : "btn-check";
+  btn.textContent = isDone ? "🏆 已登頂（點擊新增今日打卡）" : "✓ 標記為今日已登頂";
+  btn.onclick = toggleCurrentItem;
+
+  centerMapForHalfSheet(pk.lat, pk.lng, 13);
+  openSheetHalf();
+}
+
+function addPeakDirectlyToPlanner() {
+  if (!activeItem || activeItem.type !== "peak" || !activeItem.data) return;
+  const pk = activeItem.data;
+  closeSheet();
+  if (!plannerMode) togglePlannerMode();
+  addPointToPlanner({ id: pk.id, name: pk.name, lat: pk.lat, lng: pk.lng, height: pk.height });
+  showToast(`🧭 已將「${pk.name}」加入連走規劃`, "success");
+}
+
+function openSeasonalSheet(sp) {
+  activeItem = null;
+  selectedRouteLayer.clearLayers();
+  document.getElementById("route-nearest-post-banner").style.display = "none";
+  document.getElementById("custom-facility-editor").style.display = "none";
+  document.getElementById("sheet-gpx-btn").style.display = "none";
+  document.getElementById("elev-profile-box").style.display = "none";
+  document.getElementById("personal-log-box").style.display = "none";
+
+  const isSun = sp.spotType === "sunrise_sunset";
+  document.getElementById("sheet-title").textContent = sp.name;
+  const badgeEl = document.getElementById("sheet-badge");
+  badgeEl.textContent = isSun ? `🌅 ${sp.sunType || "日出日落"}推薦` : `🌸 ${sp.season}限定`;
+  badgeEl.className = "peak-badge seasonal";
+  document.getElementById("sheet-subtitle").textContent = `最佳觀賞期：${sp.monthLabel}`;
+
+  const grid = document.getElementById("meta-grid-container");
+  grid.className = "meta-grid";
+  ["meta-box-1", "meta-box-2", "meta-box-3", "meta-box-4"].forEach(id => {
+    document.getElementById(id).style.display = "block";
+  });
+
+  document.getElementById("meta-1-label").textContent = isSun ? "觀賞主題" : "觀賞季節";
+  document.getElementById("meta-1-val").textContent = isSun ? (sp.sunType || "日出日落") : sp.season;
+  document.getElementById("meta-2-label").textContent = "體能難度";
+  document.getElementById("meta-2-val").textContent = formatStars(sp.diff);
+  document.getElementById("meta-3-label").textContent = "風景指數";
+  document.getElementById("meta-3-val").textContent = formatStars(sp.scenery);
+  document.getElementById("meta-4-label").textContent = "今日日落";
+  document.getElementById("meta-4-val").textContent = getSunsetTime(sp.lat, sp.lng, 8);
+  document.getElementById("sheet-terrains").innerHTML = "";
+
+  const st = splitSupplyToilet(sp.supplyToilet);
+  document.getElementById("sheet-body").innerHTML = `
+    <div class="info-row">✨ <strong>觀賞特色：</strong>${escapeHtml(sp.desc)}</div>
+    <div class="info-row">🚌 <strong>交通指引：</strong>${escapeHtml(sp.transport || "沒有資料 / 待補")}</div>
+    <div class="info-row">💧 <strong>補給：</strong>${escapeHtml(st.supply)}</div>
+    <div class="info-row">🚻 <strong>廁所：</strong>${escapeHtml(st.toilet)}</div>
+    <div class="sheet-quick-links">
+      <a class="quick-link-pill" href="https://maps.google.com/?q=${sp.lat},${sp.lng}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps 位置</a>
+    </div>
+  `;
+
+  const btn = document.getElementById("sheet-check-btn");
+  btn.className = "btn-check";
+  btn.textContent = "✓ 關閉熱點介紹";
+  btn.onclick = closeSheet;
+
+  centerMapForHalfSheet(sp.lat, sp.lng, 13);
+  openSheetHalf();
+}
+
+function openRouteSheet(rt, rType, clickLatLng = null) {
+  if (!rt) return;
+  activeItem = { type: rType, data: rt };
+  try {
+    if (Array.isArray(rt.coords) && rt.coords.length >= 2) {
+      highlightSelectedRoute(rt.coords, clickLatLng);
+    }
+
+    const postBanner = document.getElementById("route-nearest-post-banner");
+    if (clickLatLng && POSTS_DATA.length) {
+      let bestPost = null, bestPostD = 650;
+      POSTS_DATA.forEach(pt => {
+        const d = getDistanceMeters(clickLatLng.lat, clickLatLng.lng, pt.lat, pt.lng);
+        if (d < bestPostD) { bestPostD = d; bestPost = pt; }
+      });
+      if (bestPost) {
+        postBanner.style.display = "block";
+        postBanner.textContent = `📍 距離點擊處最近標距柱：${bestPost.trailName} ${bestPost.id}（約 ${Math.round(bestPostD)} 米）`;
+      } else {
+        postBanner.style.display = "none";
+      }
+    } else {
+      postBanner.style.display = "none";
+    }
+
+    const isDone = rType === "trail"
+      ? appState.completedTrails.includes(rt.id)
+      : appState.completedChallenges.includes(rt.id);
+
+    document.getElementById("sheet-title").textContent = rt.section || rt.name;
+    const badgeEl = document.getElementById("sheet-badge");
+    badgeEl.textContent = rt.trailName || rt.category || "其他路線";
+    badgeEl.className = "peak-badge";
+    document.getElementById("sheet-subtitle").textContent = rType === "trail"
+      ? (rt.trailGroup === "ancient" ? "香港歷史古道" : "官方遠足徑 / 郊遊徑")
+      : "香港其他路線";
+
+    const grid = document.getElementById("meta-grid-container");
+    grid.className = "meta-grid";
+    ["meta-box-1", "meta-box-2", "meta-box-3", "meta-box-4"].forEach(id => {
+      document.getElementById(id).style.display = "block";
+    });
+
+    const estH = rt.estHours !== undefined ? rt.estHours : Number((rt.distKm / 3.2).toFixed(2));
+    document.getElementById("meta-1-label").textContent = "路線距離";
+    document.getElementById("meta-1-val").textContent = `${rt.distKm} km`;
+    document.getElementById("meta-2-label").textContent = "體能難度";
+    document.getElementById("meta-2-val").textContent = formatStars(rt.diff || 3.0);
+    document.getElementById("meta-3-label").textContent = "風景指數";
+    document.getElementById("meta-3-val").textContent = formatStars(rt.scenery || 4.0);
+    document.getElementById("meta-4-label").textContent = "預計需時";
+    document.getElementById("meta-4-val").textContent = formatDuration(estH);
+
+    document.getElementById("personal-log-box").style.display = "none";
+    document.getElementById("sheet-terrains").innerHTML = (Array.isArray(rt.terrain) ? rt.terrain : [])
+      .map(t => `<span class="t-tag">⛰️ ${escapeHtml(t)}</span>`).join("");
+
+    const guideText = rt.guide || rt.desc || "沒有資料 / 待補";
+    let bodyHtml = `<div class="info-row">🧭 <strong>路線指引：</strong>${escapeHtml(guideText)}</div>`;
+
+    const peakIds = rt.nearHk100 || rt.requiredHk100 || [];
+    if (peakIds.length) {
+      const names = peakIds.map(id => {
+        const pk = (typeof id === "string" && id.startsWith("hk100_")) ? HK100_DATA.find(p => p.id === id) : null;
+        return pk ? pk.name : (typeof id === "string" ? id : "");
+      }).filter(Boolean);
+      if (names.length) {
+        bodyHtml += `<div class="info-row">🏔️ <strong>途經百登山峰：</strong>${escapeHtml(names.join("、"))}</div>`;
+      }
+    }
+
+    const st = splitSupplyToilet(rt.supplyToilet);
+    const startCoord = (rt.coords && rt.coords[0]) ? rt.coords[0] : null;
+    bodyHtml += `
+      <div class="info-row">🚌 <strong>出入口與交通：</strong>${escapeHtml(rt.transport || "沒有資料 / 待補")}</div>
+      <div class="info-row">💧 <strong>補給：</strong>${escapeHtml(st.supply)}</div>
+      <div class="info-row">🚻 <strong>廁所：</strong>${escapeHtml(st.toilet)}</div>
+      ${rt.warning ? `<div class="warning-box">⚠️ <strong>安全提示：</strong>${escapeHtml(rt.warning)}</div>` : ""}
+      ${startCoord ? `<div class="sheet-quick-links"><a class="quick-link-pill" href="https://maps.google.com/?q=${startCoord[0]},${startCoord[1]}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps 導航至起點</a></div>` : ""}
+    `;
+    document.getElementById("sheet-body").innerHTML = bodyHtml;
+
+    document.getElementById("custom-facility-editor").style.display = "block";
+    document.getElementById("sheet-gpx-btn").style.display = "flex";
+    document.getElementById("facility-edit-form").style.display = "none";
+    document.getElementById("edit-transport-input").value = (rt.transport && rt.transport !== "沒有資料 / 待補") ? rt.transport : "";
+    document.getElementById("edit-supply-input").value = st.supply !== "沒有資料 / 待補" ? st.supply : "";
+    document.getElementById("edit-toilet-input").value = st.toilet !== "沒有資料 / 待補" ? st.toilet : "";
+
+    const hasRealEles = Array.isArray(rt.eles) && rt.eles.length >= 2 && rt.eles.some(e => e != null && isFinite(Number(e)));
+    if (rt.coords && rt.coords.length >= 2) {
+      drawElevationProfile(rt.coords, rt.distKm, rt.elevGain || 350, hasRealEles ? rt.eles : null);
+    } else {
+      document.getElementById("elev-profile-box").style.display = "none";
+    }
+
+    const btn = document.getElementById("sheet-check-btn");
+    btn.className = isDone ? "btn-check done" : "btn-check";
+    btn.textContent = isDone ? "🏅 已完成此路線（點擊取消）" : "✓ 標記此路線為已完成";
+    btn.onclick = toggleCurrentItem;
+  } catch (err) {
+    console.warn("openRouteSheet error", err);
+  }
+  openSheetHalf();
+}
+
+function toggleFacilityEditForm() {
+  const f = document.getElementById("facility-edit-form");
+  if (f) f.style.display = f.style.display === "none" ? "block" : "none";
+}
+
+function saveCustomFacilityOverride() {
+  if (!activeItem || !activeItem.data) return;
+  const rt = activeItem.data;
+  const trVal = document.getElementById("edit-transport-input").value.trim() || "沒有資料 / 待補";
+  const supVal = document.getElementById("edit-supply-input").value.trim() || "沒有資料 / 待補";
+  const toiVal = document.getElementById("edit-toilet-input").value.trim() || "沒有資料 / 待補";
+  const combined = `補給：${supVal}；廁所：${toiVal}`;
+
+  rt.transport = trVal;
+  rt.supplyToilet = combined;
+  appState.customOverrides[rt.id] = { transport: trVal, supplyToilet: combined };
+  saveState({ skipMap: true });
+  openRouteSheet(rt, activeItem.type);
+  showToast("💾 已儲存自訂交通與補給資料", "success");
+}
+
+/**
+ * 11. 路線海拔剖面圖（已修復強制隱藏、統一座標、Retina 高清繪製、滑動不清除山峰標記）
+ */
+const KNOWN_LANDMARKS_ELEV = [
+  { lat: 22.4101, lng: 114.1246, h: 957 }, { lat: 22.2492, lng: 113.9200, h: 934 },
+  { lat: 22.2572, lng: 113.9528, h: 869 }, { lat: 22.2659, lng: 113.9707, h: 766 },
+  { lat: 22.2631, lng: 113.9105, h: 751 }, { lat: 22.4090, lng: 114.2524, h: 702 },
+  { lat: 22.4116, lng: 114.1659, h: 647 }, { lat: 22.4892, lng: 114.2079, h: 639 },
+  { lat: 22.3729, lng: 114.2320, h: 606 }, { lat: 22.3406, lng: 114.2233, h: 602 },
+  { lat: 22.3883, lng: 113.9534, h: 583 }, { lat: 22.3577, lng: 114.2178, h: 577 },
+  { lat: 22.4510, lng: 114.1183, h: 566 }, { lat: 22.2760, lng: 114.1454, h: 552 },
+  { lat: 22.3968, lng: 114.2528, h: 536 }, { lat: 22.3869, lng: 114.1606, h: 532 },
+  { lat: 22.2660, lng: 114.2199, h: 532 }, { lat: 22.3529, lng: 114.1869, h: 495 },
+  { lat: 22.2734, lng: 114.1365, h: 493 }, { lat: 22.4306, lng: 114.3762, h: 468 },
+  { lat: 22.3497, lng: 114.1690, h: 457 }, { lat: 22.2482, lng: 113.9433, h: 340 },
+  { lat: 22.2559, lng: 113.9125, h: 450 }, { lat: 22.3554, lng: 114.1996, h: 270 },
+  { lat: 22.3494, lng: 114.1536, h: 165 }, { lat: 22.4122, lng: 114.1588, h: 395 },
+  { lat: 22.3781, lng: 114.1443, h: 195 }, { lat: 22.4066, lng: 114.1053, h: 490 },
+  { lat: 22.2563, lng: 113.9882, h: 130 }, { lat: 22.2649, lng: 114.0018, h: 12 },
+  { lat: 22.2850, lng: 113.9405, h: 18 }, { lat: 22.2735, lng: 113.9495, h: 30 },
+  { lat: 22.2215, lng: 113.9178, h: 15 }, { lat: 22.2255, lng: 113.9315, h: 22 },
+  { lat: 22.2389, lng: 113.9461, h: 12 }, { lat: 22.2433, lng: 113.9766, h: 10 },
+  { lat: 22.2283, lng: 113.8909, h: 20 }, { lat: 22.2480, lng: 113.8636, h: 8 },
+  { lat: 22.4001, lng: 114.3239, h: 15 }, { lat: 22.3719, lng: 114.3731, h: 18 },
+  { lat: 22.4207, lng: 114.3318, h: 145 }, { lat: 22.4049, lng: 114.2792, h: 12 },
+  { lat: 22.5142, lng: 114.2073, h: 15 }
+];
+
+const demElevationCache = new Map();
+const offlineTrailElevGrid = new Map();
+
+function buildOfflineTrailElevationIndex() {
+  offlineTrailElevGrid.clear();
+  const addSource = list => {
+    (list || []).forEach(rt => {
+      const coords = rt.coords || [];
+      const eles = rt.eles || [];
+      if (coords.length < 2 || eles.length !== coords.length) return;
+      for (let i = 0; i < coords.length; i += 2) {
+        const lat = coords[i][0], lng = coords[i][1], h = Number(eles[i]);
+        if (!isFinite(h) || h < 0) continue;
+        const key = `${Math.round(lat * 2000)},${Math.round(lng * 2000)}`;
+        if (!offlineTrailElevGrid.has(key)) {
+          offlineTrailElevGrid.set(key, { lat, lng, h: Math.round(h) });
+        }
+      }
+    });
+  };
+  addSource(TRAILS_4_DATA);
+  addSource(CHALLENGE_DATA);
+}
+
+function estimatePointElevation(lat, lng) {
+  const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+  if (demElevationCache.has(cacheKey)) return demElevationCache.get(cacheKey);
+
+  // 0. 已知山峰 40m 內直接用山頂高度（使用預建索引 ALL_PEAKS_ELEV）
+  for (let i = 0; i < ALL_PEAKS_ELEV.length; i++) {
+    const pk = ALL_PEAKS_ELEV[i];
+    if (!pk || !pk.height) continue;
+    if (Math.abs(lat - pk.lat) < 0.0005 && Math.abs(lng - pk.lng) < 0.0005) {
+      if (getDistanceMeters(lat, lng, pk.lat, pk.lng) < 40) return pk.height;
+    }
+  }
+
+  // 1. 本地官方路線高程網格
+  const gi = Math.round(lat * 2000), gj = Math.round(lng * 2000);
+  let bestGridH = null, bestGridD = 75;
+  for (let di = -1; di <= 1; di++) {
+    for (let dj = -1; dj <= 1; dj++) {
+      const cell = offlineTrailElevGrid.get(`${gi + di},${gj + dj}`);
+      if (!cell) continue;
+      const d = getDistanceMeters(lat, lng, cell.lat, cell.lng);
+      if (d < bestGridD) { bestGridD = d; bestGridH = cell.h; }
+    }
+  }
+  if (bestGridH !== null) return bestGridH;
+
+  // 2. 後備地標＋標高柱距離衰減插值
+  let num = 0, den = 0;
+  for (let i = 0; i < KNOWN_LANDMARKS_ELEV.length; i++) {
+    const lm = KNOWN_LANDMARKS_ELEV[i];
+    const d = getDistanceMeters(lat, lng, lm.lat, lm.lng);
+    if (d < 45) return lm.h;
+    if (d < 1400) {
+      const decay = Math.max(0, 1 - d / 1400);
+      const w = (decay * decay) / (d * d);
+      num += lm.h * w;
+      den += w;
+    }
+  }
+  for (let i = 0; i < PEAKS_DATA.length; i++) {
+    const pk = PEAKS_DATA[i];
+    if (Math.abs(lat - pk.lat) > 0.012 || Math.abs(lng - pk.lng) > 0.012) continue;
+    const d = getDistanceMeters(lat, lng, pk.lat, pk.lng);
+    if (d < 45) return pk.height;
+    if (d < 1200) {
+      const decay = Math.max(0, 1 - d / 1200);
+      const w = (decay * decay) / (d * d);
+      num += pk.height * w;
+      den += w;
+    }
+  }
+  return den > 0 ? Math.round(num / den) : 35;
+}
+
+async function fetchRealDemElevations(points) {
+  try {
+    const step = Math.max(1, Math.ceil(points.length / 80));
+    const subPts = [], subIdx = [];
+    for (let i = 0; i < points.length; i += step) {
+      subPts.push(points[i]);
+      subIdx.push(i);
+    }
+    if (subIdx[subIdx.length - 1] !== points.length - 1) {
+      subPts.push(points[points.length - 1]);
+      subIdx.push(points.length - 1);
+    }
+
+    const lats = subPts.map(p => p[0].toFixed(5)).join(",");
+    const lngs = subPts.map(p => p[1].toFixed(5)).join(",");
+    const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const rawEles = data?.elevation;
+    if (!Array.isArray(rawEles) || rawEles.length !== subPts.length) return null;
+
+    subPts.forEach((pt, idx) => {
+      const h = Math.max(0, Math.round(rawEles[idx]));
+      demElevationCache.set(`${pt[0].toFixed(4)},${pt[1].toFixed(4)}`, h);
+    });
+
+    const fullEles = new Array(points.length);
+    for (let k = 0; k < subIdx.length - 1; k++) {
+      const i0 = subIdx[k], i1 = subIdx[k + 1];
+      const e0 = Math.max(0, rawEles[k]), e1 = Math.max(0, rawEles[k + 1]);
+      for (let j = i0; j <= i1; j++) {
+        const t = i1 > i0 ? (j - i0) / (i1 - i0) : 0;
+        fullEles[j] = Math.round(e0 + (e1 - e0) * t);
+      }
+    }
+    return fullEles;
+  } catch (_) {
+    return null;
+  }
+}
+
+let elevDrawToken = 0;
+
+function findPeaksAlongProfile(sampleCoords, sampleS) {
+  const hits = [];
+  const seen = new Set();
+  for (let i = 0; i < sampleCoords.length; i++) {
+    const [la, ln] = sampleCoords[i];
+    for (let p = 0; p < HK100_DATA.length; p++) {
+      const pk = HK100_DATA[p];
+      if (!pk || !pk.height || seen.has(pk.name)) continue;
+      if (Math.abs(la - pk.lat) < 0.001 && Math.abs(ln - pk.lng) < 0.001) {
+        if (getDistanceMeters(la, ln, pk.lat, pk.lng) < 85) {
+          seen.add(pk.name);
+          hits.push({ idx: i, s: sampleS[i], name: pk.name, height: pk.height });
+        }
+      }
+    }
+  }
+  return hits;
+}
+
+function drawElevationProfile(coords, totalDistKm, maxElev, realEles = null) {
+  const box = document.getElementById("elev-profile-box");
+  const canvas = document.getElementById("elev-canvas");
+  if (!box || !canvas || !coords || coords.length < 2) {
+    if (box) box.style.display = "none";
+    return;
+  }
+  // 顯示海拔剖面圖
+  box.style.display = "block";
+  const token = ++elevDrawToken;
+
+  const seg = [0];
+  for (let i = 1; i < coords.length; i++) {
+    seg.push(seg[i - 1] + getDistanceMeters(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]));
+  }
+  const totalM = seg[seg.length - 1] || 1;
+  const distKm = totalDistKm > 0 ? totalDistKm : totalM / 1000;
+
+  const hasOfficialEles = Array.isArray(realEles) && realEles.length >= 2 && realEles.some(e => e != null && isFinite(Number(e)));
+  let rawEles;
+  if (hasOfficialEles && realEles.length === coords.length) {
+    rawEles = realEles.map(e => e == null ? 0 : Number(e));
+  } else if (hasOfficialEles) {
+    rawEles = coords.map((_, i) => {
+      const t = (i / (coords.length - 1)) * (realEles.length - 1);
+      const j = Math.floor(t), f = t - j;
+      const a = Number(realEles[j]) || 0;
+      const b = Number(realEles[Math.min(j + 1, realEles.length - 1)]) || 0;
+      return a * (1 - f) + b * f;
+    });
+  } else {
+    rawEles = coords.map(([lat, lng]) => estimatePointElevation(lat, lng));
+  }
+
+  const N = Math.min(110, Math.max(coords.length, 24));
+  const eles = [];
+  const sampleS = [];
+  const sampleCoords = [];
+  for (let i = 0; i < N; i++) {
+    const target = (i / (N - 1)) * totalM;
+    let k = 0;
+    while (k < seg.length - 2 && seg[k + 1] < target) k++;
+    const span = (seg[k + 1] - seg[k]) || 1;
+    const f = (target - seg[k]) / span;
+    const e0 = rawEles[Math.min(k, rawEles.length - 1)];
+    const e1 = rawEles[Math.min(k + 1, rawEles.length - 1)];
+    eles.push(e0 * (1 - f) + e1 * f);
+    sampleS.push(target);
+    const c0 = coords[k];
+    const c1 = coords[Math.min(k + 1, coords.length - 1)];
+    sampleCoords.push([c0[0] + (c1[0] - c0[0]) * f, c0[1] + (c1[1] - c0[1]) * f]);
+  }
+
+  const badgeEl = document.getElementById("elev-source-badge");
+  if (badgeEl) badgeEl.textContent = hasOfficialEles ? "官方實測高程" : "估算高程";
+  const infoEl = document.getElementById("elev-hover-info");
+  if (infoEl) infoEl.textContent = "滑動檢視高度與坡度";
+
+  const profilePeaks = findPeaksAlongProfile(sampleCoords, sampleS);
+
+  function paintProfile(eleArr) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = Math.max(260, canvas.clientWidth || 520);
+    const cssH = 110;
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const minE = Math.min(...eleArr);
+    const maxE = Math.max(...eleArr, minE + 40);
+    const padL = 6, padR = 6, padT = 18, padB = 18;
+    const plotW = cssW - padL - padR;
+    const plotH = cssH - padT - padB;
+    const xAt = idx => padL + (idx / Math.max(1, eleArr.length - 1)) * plotW;
+    const yAt = ele => padT + (1 - (ele - minE) / (maxE - minE)) * plotH;
+
+    function renderChart(hoverIdx = -1) {
+      ctx.clearRect(0, 0, cssW, cssH);
+
+      // 輔助格線
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 1;
+      [0.25, 0.5, 0.75].forEach(r => {
+        const gy = padT + r * plotH;
+        ctx.beginPath();
+        ctx.moveTo(padL, gy);
+        ctx.lineTo(cssW - padR, gy);
+        ctx.stroke();
+      });
+
+      // 漸層填充與曲線
+      const grad = ctx.createLinearGradient(0, padT, 0, cssH - padB);
+      grad.addColorStop(0, "rgba(5, 150, 105, 0.28)");
+      grad.addColorStop(1, "rgba(5, 150, 105, 0.03)");
+
+      ctx.beginPath();
+      eleArr.forEach((el, i) => {
+        const x = xAt(i), y = yAt(el);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = "#059669";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.lineTo(xAt(eleArr.length - 1), cssH - padB);
+      ctx.lineTo(xAt(0), cssH - padB);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // 沿途經過的百登山峰標註（滑動時保留，不再被清空）
+      profilePeaks.forEach(pk => {
+        const px = xAt(pk.idx);
+        const py = yAt(eleArr[pk.idx]);
+        ctx.fillStyle = "#c2571a";
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = "bold 9.5px -apple-system, sans-serif";
+        const label = pk.name;
+        const tw = ctx.measureText(label).width;
+        const tx = Math.min(Math.max(padL + 2, px - tw / 2), cssW - padR - tw - 2);
+        ctx.fillStyle = "#9a3412";
+        ctx.fillText(label, tx, Math.max(11, py - 6));
+      });
+
+      // 高低點與總距離標示
+      ctx.fillStyle = "#4b5e55";
+      ctx.font = "bold 10px -apple-system, sans-serif";
+      ctx.fillText(`最高 ${Math.round(Math.max(...eleArr))}m`, padL + 2, 12);
+      ctx.fillText(`最低 ${Math.round(minE)}m`, padL + 2, cssH - 4);
+      const distLbl = `${distKm.toFixed(1)} km`;
+      ctx.fillText(distLbl, cssW - padR - ctx.measureText(distLbl).width - 2, cssH - 4);
+
+      if (hoverIdx >= 0 && hoverIdx < eleArr.length) {
+        const hx = xAt(hoverIdx);
+        const hy = yAt(eleArr[hoverIdx]);
+        ctx.beginPath();
+        ctx.moveTo(hx, padT);
+        ctx.lineTo(hx, cssH - padB);
+        ctx.strokeStyle = "rgba(220, 38, 38, 0.5)";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(hx, hy, 4.8, 0, Math.PI * 2);
+        ctx.fillStyle = "#dc2626";
+        ctx.fill();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
+
+    renderChart();
+
+    const handleScrub = e => {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const idx = Math.floor(ratio * (eleArr.length - 1));
+      renderChart(idx);
+
+      const prevI = Math.max(0, idx - 1);
+      const nextI = Math.min(eleArr.length - 1, idx + 1);
+      const dMeters = Math.max(1, sampleS[nextI] - sampleS[prevI]);
+      const slopePct = Math.round(((eleArr[nextI] - eleArr[prevI]) / dMeters) * 100);
+      const slopeSign = slopePct > 0 ? `+${slopePct}%` : `${slopePct}%`;
+      const curKm = (ratio * distKm).toFixed(1);
+
+      const info = document.getElementById("elev-hover-info");
+      if (info) info.textContent = `${curKm}km · ${Math.round(eleArr[idx])}m · 坡度 ${slopeSign}`;
+
+      const pt = sampleCoords[idx];
+      if (pt) {
+        if (!hoverMarker) {
+          hoverMarker = L.circleMarker(pt, {
+            radius: 7, color: "#ffffff", fillColor: "#dc2626", fillOpacity: 1, weight: 2.5
+          }).addTo(map);
+        } else {
+          hoverMarker.setLatLng(pt);
+        }
+      }
+    };
+
+    canvas.onmousemove = canvas.ontouchmove = handleScrub;
+    canvas.onmouseleave = canvas.ontouchend = () => {
+      renderChart();
+      const info = document.getElementById("elev-hover-info");
+      if (info) info.textContent = "滑動檢視高度與坡度";
+      if (hoverMarker) { map.removeLayer(hoverMarker); hoverMarker = null; }
+    };
+  }
+
+  paintProfile(eles);
+
+  if (!hasOfficialEles) {
+    fetchRealDemElevations(sampleCoords).then(demEles => {
+      if (demEles && token === elevDrawToken) {
+        if (badgeEl) badgeEl.textContent = "DEM 30m 高程";
+        paintProfile(demEles);
+      }
+    });
+  }
+}
+
+/**
+ * 12. 個人登頂／到訪日期與筆記備忘（已修復強制隱藏，香港與日本統一支援）
+ */
+function syncPairedPeakDates(peakId) {
+  const datesCopy = [...(appState.climbDates[peakId] || [])];
+  const hkMatch = HK100_DATA.find(h => h.id === peakId);
+  if (hkMatch) {
+    PEAKS_DATA.forEach(p => {
+      if (p.hk100Id === hkMatch.id || getDistanceMeters(p.lat, p.lng, hkMatch.lat, hkMatch.lng) <= 220) {
+        appState.climbDates[p.id] = [...datesCopy];
+      }
+    });
+  }
+  const trigObj = PEAKS_DATA.find(p => p.id === peakId);
+  if (trigObj) {
+    HK100_DATA.forEach(h => {
+      if (trigObj.hk100Id === h.id || getDistanceMeters(trigObj.lat, trigObj.lng, h.lat, h.lng) <= 220) {
+        appState.climbDates[h.id] = [...datesCopy];
+      }
+    });
+  }
+}
+
+function renderPersonalLogBox(itemId, isJapan = false) {
+  const box = document.getElementById("personal-log-box");
+  if (!box) return;
+  // 已修復：原本錯誤設為 "none"，導致用戶無法檢視與編輯登頂日期及筆記
+  box.style.display = "block";
+  const titleEl = document.getElementById("personal-log-title");
+  if (titleEl) {
+    titleEl.textContent = isJapan ? "🏅 曾經到訪日期（最近 5 次）" : "🏅 曾經登頂日期（最近 5 次）";
+  }
+  document.getElementById("manual-date-input").value = new Date().toISOString().slice(0, 10);
+  document.getElementById("peak-memo-input").value = (appState.peakMemos && appState.peakMemos[itemId]) || "";
+
+  const dates = (appState.climbDates[itemId] || []).slice(0, 5);
+  const listEl = document.getElementById("climb-dates-list");
+  if (!dates.length) {
+    listEl.innerHTML = `<span style="font-size:11px; color:#76887f;">尚未有${isJapan ? "到訪" : "登頂"}日期紀錄</span>`;
+  } else {
+    listEl.innerHTML = dates.map((d, idx) => `
+      <span class="date-chip">📅 ${escapeHtml(d)} <button type="button" class="date-chip-del" onclick="removeClimbDate(${idx})" aria-label="移除日期 ${escapeHtml(d)}">×</button></span>
+    `).join("");
+  }
+}
+
+function addManualClimbDate() {
+  if (!activeItem || (activeItem.type !== "peak" && activeItem.type !== "japan")) return;
+  const itemId = activeItem.data.id;
+  const d = document.getElementById("manual-date-input").value;
+  if (!d) return;
+  if (!appState.climbDates[itemId]) appState.climbDates[itemId] = [];
+  if (!appState.climbDates[itemId].includes(d)) {
+    appState.climbDates[itemId].unshift(d);
+    appState.climbDates[itemId].sort().reverse();
+  }
+  if (activeItem.type === "peak") {
+    syncPairedPeakDates(itemId);
+    saveState({ peaksOnly: true });
+    openPeakDetail(activeItem.data, activeItem.isHk100);
+  } else {
+    saveState();
+    openJapanPoiSheet(activeItem.data);
+  }
+  showToast(`📅 已新增紀錄：${d}`, "success");
+}
+
+function removeClimbDate(idx) {
+  if (!activeItem || (activeItem.type !== "peak" && activeItem.type !== "japan")) return;
+  const itemId = activeItem.data.id;
+  if (!appState.climbDates[itemId]) return;
+  appState.climbDates[itemId].splice(idx, 1);
+  if (!appState.climbDates[itemId].length) delete appState.climbDates[itemId];
+  if (activeItem.type === "peak") {
+    syncPairedPeakDates(itemId);
+    saveState({ peaksOnly: true });
+    openPeakDetail(activeItem.data, activeItem.isHk100);
+  } else {
+    saveState();
+    openJapanPoiSheet(activeItem.data);
+  }
+  showToast("已移除該筆日期紀錄");
+}
+
+function savePeakMemo(val) {
+  if (!activeItem || (activeItem.type !== "peak" && activeItem.type !== "japan")) return;
+  appState.peakMemos[activeItem.data.id] = val.trim();
+  saveState({ skipMap: true });
+  showToast("📝 已儲存個人筆記", "success", 2000);
+}
+
+function closeSheet() {
+  if (sheetEl) sheetEl.classList.remove("half", "full");
+  sheetState = "closed";
+  if (hoverMarker) { map.removeLayer(hoverMarker); hoverMarker = null; }
+  selectedRouteLayer.clearLayers();
+  activeItem = null;
+}
+
+function toggleCurrentItem() {
+  if (!activeItem) return;
+  const { type, data } = activeItem;
+  if (type === "peak") {
+    const today = new Date().toISOString().slice(0, 10);
+    if (!appState.climbDates[data.id]) appState.climbDates[data.id] = [];
+    if (!appState.climbDates[data.id].includes(today)) {
+      appState.climbDates[data.id].unshift(today);
+      appState.climbDates[data.id].sort().reverse();
+    }
+    syncPairedPeakDates(data.id);
+    saveState({ peaksOnly: true });
+    openPeakDetail(data, activeItem.isHk100);
+    showToast(`🏔️ 已記錄今日登頂：${data.name}`, "success");
+  } else if (type === "trail") {
+    const idx = appState.completedTrails.indexOf(data.id);
+    const added = idx === -1;
+    if (added) appState.completedTrails.push(data.id);
+    else appState.completedTrails.splice(idx, 1);
+    saveState({ trailsOnly: true });
+    openRouteSheet(data, "trail");
+    showToast(added ? `🏅 已完成：${data.section || data.trailName}` : "已取消完成標記", added ? "success" : "info");
+  } else if (type === "challenge") {
+    const idx = appState.completedChallenges.indexOf(data.id);
+    const added = idx === -1;
+    if (added) appState.completedChallenges.push(data.id);
+    else appState.completedChallenges.splice(idx, 1);
+    saveState({ trailsOnly: true });
+    openRouteSheet(data, "challenge");
+    showToast(added ? `🏅 已完成：${data.name}` : "已取消完成標記", added ? "success" : "info");
+  }
+}
+
+/**
+ * 13. 🔍 全域快速搜尋（含防抖與延遲載入日本資料）
+ */
+function openQuickSearchModal() {
+  document.getElementById("quick-search-modal").classList.add("open");
+  const inp = document.getElementById("global-search-input");
+  ensureJapanLayersLoaded().then(() => {
+    if (inp && inp.value.trim()) runGlobalQuickSearch(inp.value);
+  });
+  if (inp) {
+    inp.focus();
+    runGlobalQuickSearch(inp.value);
+  }
+}
+
+function closeQuickSearchModal() {
+  document.getElementById("quick-search-modal").classList.remove("open");
+}
+
+const onGlobalSearchInput = debounce(val => runGlobalQuickSearch(val), 140);
+
+function runGlobalQuickSearch(rawKw) {
+  const kw = (rawKw || "").trim().toLowerCase();
+  const box = document.getElementById("global-search-results");
+  if (!kw) {
+    box.innerHTML = `<div style="font-size:12px; color:#64748b; padding:8px;">輸入關鍵字即時搜尋香港百登、210 標高柱、遠足徑、其他路線及日本 501 個地點...</div>`;
+    return;
+  }
+
+  const hits = [];
+  HK100_DATA.forEach(pk => {
+    if ((pk.name || "").toLowerCase().includes(kw) || (pk.region || "").toLowerCase().includes(kw)) {
+      hits.push({
+        tag: "🇭🇰 香港百登",
+        title: pk.name,
+        sub: `${pk.height}m · ${pk.region}`,
+        action: () => { ensureMode("hk", { skipViewportReset: true }); openPeakDetail(pk, true); }
+      });
+    }
+  });
+  PEAKS_DATA.forEach(pk => {
+    if (pk.hk100Id) return;
+    const hay = `${pk.name || ""} ${pk.enName || ""} ${pk.trig || ""}`.toLowerCase();
+    if (hay.includes(kw)) {
+      hits.push({
+        tag: "🇭🇰 標高柱",
+        title: pk.name,
+        sub: `${pk.height}m · ${pk.trig || ""}`,
+        action: () => { ensureMode("hk", { skipViewportReset: true }); openPeakDetail(pk, false); }
+      });
+    }
+  });
+  CHALLENGE_DATA.forEach(ch => {
+    if ((ch.name || "").toLowerCase().includes(kw)) {
+      hits.push({
+        tag: "🔥 其他路線",
+        title: ch.name,
+        sub: `${ch.distKm} km · ↑${ch.elevGain || 0}m`,
+        action: () => { ensureMode("hk", { skipViewportReset: true }); openRouteSheet(ch, "challenge"); }
+      });
+    }
+  });
+  TRAILS_4_DATA.forEach(tr => {
+    if (String(tr.id || "").startsWith("mb_")) return;
+    const tname = tr.section || tr.trailName || "";
+    if (tname.toLowerCase().includes(kw)) {
+      hits.push({
+        tag: "🥾 遠足徑/古道",
+        title: tname,
+        sub: `${tr.trailName || ""} · ${tr.distKm} km`,
+        action: () => { ensureMode("hk", { skipViewportReset: true }); openRouteSheet(tr, "trail"); }
+      });
+    }
+  });
+  JP_ALLOWED_CATS.forEach(lid => {
+    const pack = JAPAN_LAYERS[lid];
+    if (!pack) return;
+    (pack.items || []).forEach(it => {
+      if ((it.name || "").toLowerCase().includes(kw) || (it.region || "").toLowerCase().includes(kw)) {
+        hits.push({
+          tag: `🇯🇵 ${pack.label}`,
+          title: it.name,
+          sub: `${it.region || ""}${it.height ? ` · ${it.height}m` : ""}`,
+          action: () => {
+            ensureMode("jp", { skipViewportReset: true }).then(() => {
+              centerMapForHalfSheet(it.lat, it.lng, 12);
+              openJapanPoiSheet(it);
+            });
+          }
+        });
+      }
+    });
+  });
+
+  if (!hits.length) {
+    box.innerHTML = `<div style="font-size:12px; color:#64748b; padding:12px; text-align:center;">找不到符合「${escapeHtml(rawKw)}」的項目。</div>`;
+    return;
+  }
+
+  window._quickSearchActions = hits.slice(0, 40).map(h => h.action);
+  box.innerHTML = hits.slice(0, 40).map((h, i) => `
+    <div class="radar-item" role="button" tabindex="0" onclick="closeQuickSearchModal(); window._quickSearchActions[${i}]();" onkeydown="if(event.key==='Enter'){closeQuickSearchModal(); window._quickSearchActions[${i}]();}">
+      <div>
+        <span style="font-size:10.5px; font-weight:800; color:#0284c7;">${escapeHtml(h.tag)}</span>
+        <div style="font-weight:800; font-size:13px;">${escapeHtml(h.title)}</div>
+      </div>
+      <div style="font-size:11px; color:#64748b; text-align:right;">${escapeHtml(h.sub)}</div>
+    </div>
+  `).join("");
+}
+
+/**
+ * 14. 📍 實時定位、緊急求救座標與 5km 山峰方位雷達
+ */
+let lastKnownPos = null;
+
+function formatDms(deg, isLat) {
+  const dir = isLat ? (deg >= 0 ? "N" : "S") : (deg >= 0 ? "E" : "W");
+  const abs = Math.abs(deg);
+  const d = Math.floor(abs);
+  const minFloat = (abs - d) * 60;
+  const m = Math.floor(minFloat);
+  const s = ((minFloat - m) * 60).toFixed(1);
+  return `${d}°${String(m).padStart(2, "0")}'${String(s).padStart(4, "0")}"${dir}`;
+}
+
+function getBearingLabel(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const dLon = (lon2 - lon1) * rad;
+  const y = Math.sin(dLon) * Math.cos(lat2 * rad);
+  const x = Math.cos(lat1 * rad) * Math.sin(lat2 * rad) - Math.sin(lat1 * rad) * Math.cos(lat2 * rad) * Math.cos(dLon);
+  const brng = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  const dirs = ["正北", "東北", "正東", "東南", "正南", "西南", "正西", "西北"];
+  return `${dirs[Math.round(brng / 45) % 8]} (${Math.round(brng)}°)`;
+}
+
+function locateAndOpenSos() {
+  document.getElementById("sos-modal").classList.add("open");
+  if (!navigator.geolocation) {
+    document.getElementById("sos-coords-text").textContent = "瀏覽器不支援 GPS";
+    document.getElementById("sos-accuracy-text").textContent = "不可用";
+    return;
+  }
+  document.getElementById("sos-accuracy-text").textContent = "定位中...";
+  navigator.geolocation.getCurrentPosition(pos => {
+    const { latitude, longitude, altitude, accuracy } = pos.coords;
+    lastKnownPos = { lat: latitude, lng: longitude, alt: altitude, acc: accuracy };
+
+    layers.userLoc.clearLayers();
+    if (accuracy && accuracy < 500) {
+      L.circle([latitude, longitude], { radius: accuracy, color: "#3b82f6", fillColor: "#3b82f6", fillOpacity: 0.12, weight: 1 }).addTo(layers.userLoc);
+    }
+    L.circleMarker([latitude, longitude], { radius: 8, color: "#fff", fillColor: "#2563eb", fillOpacity: 1, weight: 2.5 })
+      .bindPopup(`📍 你的目前位置${altitude ? `<br>海拔約 ${Math.round(altitude)} m` : ""}`)
+      .addTo(layers.userLoc);
+    map.flyTo([latitude, longitude], Math.max(map.getZoom(), 14));
+
+    document.getElementById("sos-accuracy-text").textContent = accuracy ? `精準度 ±${Math.round(accuracy)} 米` : "GPS 已鎖定";
+    document.getElementById("sos-coords-text").textContent = `${latitude.toFixed(5)}°N, ${longitude.toFixed(5)}°E`;
+    document.getElementById("sos-dms-text").textContent = `${formatDms(latitude, true)}  ${formatDms(longitude, false)}`;
+
+    let nearestPost = null, minPostDist = 800;
+    POSTS_DATA.forEach(pt => {
+      const d = getDistanceMeters(latitude, longitude, pt.lat, pt.lng);
+      if (d < minPostDist) { minPostDist = d; nearestPost = pt; }
+    });
+
+    document.getElementById("sos-nearest-post").textContent = nearestPost
+      ? `📍 最近標距柱：${nearestPost.trailName} ${nearestPost.id}（距離約 ${Math.round(minPostDist)} 米）`
+      : `📍 附近 800 米內無遠足徑標距柱${altitude ? ` · 海拔約 ${Math.round(altitude)} m` : ""}`;
+
+    const nearby = HK100_DATA.map(pk => ({
+      ...pk,
+      distM: getDistanceMeters(latitude, longitude, pk.lat, pk.lng),
+      bearing: getBearingLabel(latitude, longitude, pk.lat, pk.lng)
+    })).filter(p => p.distM <= 5000).sort((a, b) => a.distM - b.distM);
+
+    document.getElementById("nearby-peaks-radar").innerHTML = nearby.length
+      ? nearby.map(p => `
+          <div class="radar-item" onclick="openPeakById('${escapeHtml(p.id)}', true)">
+            <div><strong>${escapeHtml(p.name)}</strong> (${p.height}m)</div>
+            <div style="color:#0284c7; font-weight:700;">${escapeHtml(p.bearing)} · ${(p.distM / 1000).toFixed(2)} km</div>
+          </div>
+        `).join("")
+      : `<div style="font-size:12px; color:#64748b; padding:8px;">方圓 5 公里內暫無香港百登山峰。</div>`;
+  }, err => {
+    const msg = err && err.code === 1 ? "請開啟瀏覽器定位權限" : "無法取得 GPS 訊號（請移至開揚處重試）";
+    document.getElementById("sos-coords-text").textContent = msg;
+    document.getElementById("sos-accuracy-text").textContent = "定位失敗";
+  }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 });
+}
+
+function closeSosModal() { document.getElementById("sos-modal").classList.remove("open"); }
+
+async function copySosMessage() {
+  if (!lastKnownPos) return showToast("尚未取得 GPS 座標，請稍候再試。", "warn");
+  const postTxt = document.getElementById("sos-nearest-post").textContent;
+  const dmsTxt = document.getElementById("sos-dms-text").textContent;
+  const msg = `【山野緊急求助定位】\n十進制座標：${lastKnownPos.lat.toFixed(5)}, ${lastKnownPos.lng.toFixed(5)}\n度分秒座標：${dmsTxt}\n${postTxt}\nGoogle地圖：https://maps.google.com/?q=${lastKnownPos.lat},${lastKnownPos.lng}`;
+  const ok = await copyTextWithFallback(msg);
+  if (ok) showToast("✅ 已複製緊急求助座標短訊！可直接貼上發送。", "success", 3800);
+  else showToast("無法自動複製，請手動截圖座標。", "warn");
+}
+
+function locateUser() {
+  if (!lastKnownPos) return locateAndOpenSos();
+  map.flyTo([lastKnownPos.lat, lastKnownPos.lng], 15);
+}
+
+/**
+ * 15. 名冊總表（香港百登 / 標高柱 / 日本獨立 5 子分頁 / 其他路線 / 遠足古道 / 軌跡與備份）
+ */
+let currentRosterTab = "hk100";
+let currentJapanSubtab = "hyaku";
+let currentTrailSubtab = "all";
+
+function openRosterModal() {
+  const tab = appMode === "jp" ? "jp" : (currentRosterTab === "jp" ? "hk100" : currentRosterTab);
+  switchRosterTab(tab);
+  const modal = document.getElementById("roster-modal");
+  if (modal) modal.classList.add("open");
+}
+
+function closeRosterModal() {
+  document.getElementById("roster-modal").classList.remove("open");
+}
+
+function renderProgressBanner(elId, title, done, total, extraText = "") {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  el.innerHTML = `
+    <div style="flex:1; min-width:180px;">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong>${escapeHtml(title)}</strong>
+        <span style="color:#059669; font-weight:800;">${done} / ${total} (${pct}%)</span>
+      </div>
+      <div class="roster-prog-bar"><div class="roster-prog-fill" style="width:${pct}%;"></div></div>
+    </div>
+    ${extraText ? `<div style="font-size:11px; color:#4b5e55; font-weight:700;">${escapeHtml(extraText)}</div>` : ""}
+  `;
+}
+
+function switchRosterTab(tab) {
+  currentRosterTab = tab;
+  const pages = ["hk100", "trig", "challenge", "trail", "gpx", "jp"];
+  pages.forEach(t => {
+    const page = document.getElementById("roster-page-" + t);
+    if (page) page.style.display = tab === t ? "block" : "none";
+    const btn = document.getElementById("roster-tab-" + t);
+    if (btn) btn.className = tab === t ? "btn btn-primary" : "btn";
+  });
+  const titles = {
+    hk100: `📋 香港百登（${HK100_DATA.length || 100}座）`,
+    trig: `📐 全港標高柱（${PEAKS_DATA.length || 210}座）`,
+    jp: "🇯🇵 日本名山・百名城・名湯清單",
+    challenge: `🔥 其他路線（${CHALLENGE_DATA.length || 33}條）`,
+    trail: "🥾 遠足徑與歷史古道",
+    gpx: "📁 我的軌跡與資料備份"
+  };
+  const titleEl = document.getElementById("roster-modal-title");
+  if (titleEl) titleEl.textContent = titles[tab] || "名冊";
+
+  if (tab === "hk100") renderRosterTable();
+  else if (tab === "trig") renderTrigRoster();
+  else if (tab === "challenge") renderChallengeRoster();
+  else if (tab === "trail") renderTrailRoster();
+  else if (tab === "gpx") renderGpxRoster();
+  else if (tab === "jp") {
+    ensureJapanLayersLoaded().then(() => switchJapanRosterSubtab(currentJapanSubtab));
+  }
+}
+
+const debouncedRenderRosterTable = debounce(() => renderRosterTable(), 140);
+const debouncedRenderTrigRoster = debounce(() => renderTrigRoster(), 140);
+const debouncedRenderChallengeRoster = debounce(() => renderChallengeRoster(), 140);
+const debouncedRenderTrailRoster = debounce(() => renderTrailRoster(), 140);
+const debouncedRenderJapanRoster = debounce(() => renderJapanRoster(), 140);
+
+function renderRosterTable() {
+  const done100 = HK100_DATA.filter(p => isPeakDone(p.id)).length;
+  renderProgressBanner("progress-banner-hk100", "🏔️ 香港百登進度", done100, HK100_DATA.length || 100);
+  const kw = (document.getElementById("roster-search")?.value || "").trim().toLowerCase();
+  const reg = document.getElementById("roster-region")?.value || "all";
+  const st = document.getElementById("roster-status")?.value || "all";
+  const sort = document.getElementById("roster-sort")?.value || "height_desc";
+
+  const list = HK100_DATA.filter(pk => {
+    const done = isPeakDone(pk.id);
+    if (kw) {
+      const pairedTrig = PEAKS_DATA.find(t => t.hk100Id === pk.id);
+      const hay = `${pk.name || ""} ${pk.note || ""} ${pk.routeDesc || ""} ${pairedTrig?.enName || ""}`.toLowerCase();
+      if (!hay.includes(kw)) return false;
+    }
+    if (!matchRegionStrict(pk.region, reg)) return false;
+    if (st === "done" && !done) return false;
+    if (st === "undone" && done) return false;
+    return true;
+  }).sort((a, b) => {
+    if (sort === "height_desc") return b.height - a.height;
+    if (sort === "height_asc") return a.height - b.height;
+    if (sort === "diff_desc") return b.diff - a.diff;
+    return 0;
+  });
+
+  const tb = document.getElementById("roster-tbody");
+  if (!list.length) {
+    tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:18px;">找不到符合條件的山峰</td></tr>`;
+    return;
+  }
+  tb.innerHTML = list.map(pk => {
+    const dates = appState.climbDates[pk.id] || [];
+    const done = dates.length > 0;
+    return `
+      <tr class="roster-row" onclick="openPeakById('${escapeHtml(pk.id)}', true)">
+        <td>${done ? "✅" : "⬜"}</td>
+        <td><strong>${escapeHtml(pk.name)}</strong></td>
+        <td>${pk.height} m</td>
+        <td style="font-size:11px; color:#64748b;">${escapeHtml(cleanRegionLabel(pk.region) || "--")}</td>
+        <td style="font-size:11px;">難${pk.diff}★/景${pk.scenery}★</td>
+        <td style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function renderTrigRoster() {
+  const doneTrig = PEAKS_DATA.filter(p => isPeakDone(p.id) || (p.hk100Id && isPeakDone(p.hk100Id))).length;
+  renderProgressBanner("progress-banner-trig", "📐 全港標高柱進度", doneTrig, PEAKS_DATA.length || 210);
+  const kw = (document.getElementById("trig-roster-search")?.value || "").trim().toLowerCase();
+  const reg = document.getElementById("trig-roster-region")?.value || "all";
+  const st = document.getElementById("trig-roster-status")?.value || "all";
+
+  const list = PEAKS_DATA.filter(pk => {
+    const done = isPeakDone(pk.id) || (pk.hk100Id && isPeakDone(pk.hk100Id));
+    const hay = `${pk.name || ""} ${pk.enName || ""} ${pk.trig || ""} ${pk.range || ""}`.toLowerCase();
+    if (kw && !hay.includes(kw)) return false;
+    if (!matchRegionStrict(pk.region, reg)) return false;
+    if (st === "done" && !done) return false;
+    if (st === "undone" && done) return false;
+    return true;
+  }).sort((a, b) => (b.height || 0) - (a.height || 0));
+
+  const tb = document.getElementById("roster-trig-tbody");
+  if (!tb) return;
+  if (!list.length) {
+    tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:18px;">找不到符合條件的標高柱</td></tr>`;
+    return;
+  }
+  tb.innerHTML = list.map(pk => {
+    const dates = appState.climbDates[pk.id] || (pk.hk100Id ? appState.climbDates[pk.hk100Id] : []) || [];
+    const done = dates.length > 0;
+    return `
+      <tr class="roster-row" onclick="openPeakById('${escapeHtml(pk.id)}', false)">
+        <td>${done ? "✅" : "⬜"}</td>
+        <td><strong>${escapeHtml(pk.name)}</strong>${pk.enName ? `<div style="font-size:10px;color:#475569;">${escapeHtml(pk.enName)}</div>` : ""}</td>
+        <td>${pk.height} m</td>
+        <td style="font-size:11px; color:#475569;">${escapeHtml(cleanRegionLabel(pk.region) || "--")}</td>
+        <td style="font-size:11px; font-family:monospace;">${escapeHtml(pk.trig || "--")}</td>
+        <td style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function renderChallengeRoster() {
+  const doneCh = CHALLENGE_DATA.filter(c => appState.completedChallenges.includes(c.id)).length;
+  renderProgressBanner("progress-banner-challenge", "🔥 其他路線進度", doneCh, CHALLENGE_DATA.length || 33);
+  const kw = (document.getElementById("challenge-roster-search")?.value || "").trim().toLowerCase();
+  const st = document.getElementById("challenge-roster-status")?.value || "all";
+  const sort = document.getElementById("challenge-roster-sort")?.value || "dist_desc";
+
+  const list = CHALLENGE_DATA.filter(ch => {
+    const done = appState.completedChallenges.includes(ch.id);
+    if (kw && !(ch.name || "").toLowerCase().includes(kw)) return false;
+    if (st === "done" && !done) return false;
+    if (st === "undone" && done) return false;
+    return true;
+  }).sort((a, b) => {
+    if (sort === "dist_desc") return (b.distKm || 0) - (a.distKm || 0);
+    if (sort === "dist_asc") return (a.distKm || 0) - (b.distKm || 0);
+    if (sort === "diff_desc") return (b.diff || 0) - (a.diff || 0);
+    return 0;
+  });
+
+  const tb = document.getElementById("roster-challenge-tbody");
+  if (!list.length) {
+    tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:18px;">找不到符合條件的路線</td></tr>`;
+    return;
+  }
+  tb.innerHTML = list.map(ch => {
+    const done = appState.completedChallenges.includes(ch.id);
+    return `
+      <tr class="roster-row" onclick="openRouteById('${escapeHtml(ch.id)}', 'challenge')">
+        <td>${done ? "✅" : "⬜"}</td>
+        <td><strong>${escapeHtml(ch.name)}</strong></td>
+        <td>${ch.distKm} km</td>
+        <td>${ch.elevGain || "--"} m</td>
+        <td>${ch.diff}★</td>
+        <td>${formatDuration(ch.estHours || 3)}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function classifyTrailDetail(tr) {
+  const grp = tr.trailGroup || "country";
+  const id = String(tr.id || "");
+  const name = String(tr.trailName || tr.section || "");
+  if (["maclehose", "wilson", "lantau", "hktrail"].includes(grp)) {
+    const orderMap = { maclehose: 1, wilson: 2, lantau: 3, hktrail: 4 };
+    const m = String(tr.section || "").match(/第\s*(\d+)\s*段/);
+    const stageNum = m ? parseInt(m[1], 10) : 99;
+    return { mainTab: "major4", subType: grp, label: tr.trailName || "四大遠足徑", rank: orderMap[grp] * 100 + stageNum };
+  }
+  if (grp === "ancient" || name.includes("古道")) return { mainTab: "ancient", subType: "ancient", label: "歷史古道", rank: 500 };
+  if (id.startsWith("cty_") || name.includes("郊遊徑")) return { mainTab: "country_trail", subType: "country_trail", label: "郊遊徑", rank: 600 };
+  if (id.startsWith("nat_") || name.includes("自然教育徑") || name.includes("自然步道")) return { mainTab: "nature_family", subType: "nature", label: "自然教育徑", rank: 700 };
+  if (id.startsWith("fmy_") || name.includes("家樂徑")) return { mainTab: "nature_family", subType: "family", label: "家樂徑", rank: 750 };
+  if (id.startsWith("tre_") || name.includes("樹木研習徑")) return { mainTab: "nature_family", subType: "tree", label: "樹木研習徑", rank: 780 };
+  return { mainTab: "special_other", subType: "other", label: "地質／畔塘／其他", rank: 850 };
+}
+
+function switchTrailSubtab(subtab) {
+  currentTrailSubtab = subtab;
+  document.querySelectorAll("#trail-subtabs-bar .jp-subtab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.trtab === subtab);
+  });
+  const grpSel = document.getElementById("trail-roster-group");
+  if (grpSel) grpSel.value = "all";
+  renderTrailRoster();
+}
+
+function renderTrailRoster() {
+  const kw = (document.getElementById("trail-roster-search")?.value || "").trim().toLowerCase();
+  const grp = document.getElementById("trail-roster-group")?.value || "all";
+  const st = document.getElementById("trail-roster-status")?.value || "all";
+  const sort = document.getElementById("trail-roster-sort")?.value || "smart";
+
+  const validAll = TRAILS_4_DATA.filter(tr => !String(tr.id || "").startsWith("mb_") && !String(tr.trailName || "").includes("越野單車"));
+  const doneTotal = validAll.filter(tr => appState.completedTrails.includes(tr.id)).length;
+  const major4All = validAll.filter(tr => ["maclehose", "wilson", "lantau", "hktrail"].includes(tr.trailGroup));
+  const major4Done = major4All.filter(tr => appState.completedTrails.includes(tr.id)).length;
+  renderProgressBanner("progress-banner-trail", "🥾 全港遠足徑及古道總進度", doneTotal, validAll.length, `四大遠足徑：${major4Done}/${major4All.length} 段`);
+
+  const list = validAll.filter(tr => {
+    const meta = classifyTrailDetail(tr);
+    if (currentTrailSubtab !== "all" && meta.mainTab !== currentTrailSubtab) return false;
+    if (grp !== "all" && meta.subType !== grp) return false;
+    if (kw && !`${tr.section || ""} ${tr.trailName || ""}`.toLowerCase().includes(kw)) return false;
+    const done = appState.completedTrails.includes(tr.id);
+    if (st === "done" && !done) return false;
+    if (st === "undone" && done) return false;
+    return true;
+  }).sort((a, b) => {
+    if (sort === "smart") {
+      const ma = classifyTrailDetail(a), mb = classifyTrailDetail(b);
+      if (ma.rank !== mb.rank) return ma.rank - mb.rank;
+      return (a.section || a.trailName || "").localeCompare(b.section || b.trailName || "", "zh-HK");
+    }
+    if (sort === "dist_desc") return (b.distKm || 0) - (a.distKm || 0);
+    if (sort === "dist_asc") return (a.distKm || 0) - (b.distKm || 0);
+    if (sort === "diff_desc") return (b.diff || 0) - (a.diff || 0);
+    if (sort === "name") return (a.section || a.trailName || "").localeCompare(b.section || b.trailName || "", "zh-HK");
+    return 0;
+  });
+
+  const tb = document.getElementById("roster-trail-tbody");
+  if (!list.length) {
+    tb.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#76887f;padding:18px;">找不到符合條件的遠足徑</td></tr>`;
+    return;
+  }
+  tb.innerHTML = list.map(tr => {
+    const done = appState.completedTrails.includes(tr.id);
+    const meta = classifyTrailDetail(tr);
+    const estH = tr.estHours !== undefined ? tr.estHours : Number((tr.distKm / 3.2).toFixed(2));
+    const mainTitle = tr.section || tr.trailName;
+    return `
+      <tr class="roster-row" onclick="openRouteById('${escapeHtml(tr.id)}', 'trail')">
+        <td>${done ? "✅" : "⬜"}</td>
+        <td><div><span class="trail-cat-pill">${escapeHtml(meta.label)}</span><strong>${escapeHtml(mainTitle)}</strong></div></td>
+        <td>${tr.distKm} km</td>
+        <td>${tr.diff}★</td>
+        <td>${formatDuration(estH)}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function switchJapanRosterSubtab(subtab) {
+  currentJapanSubtab = subtab;
+  document.querySelectorAll("#jp-subtabs-bar .jp-subtab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.jptab === subtab);
+  });
+  const heightHdr = document.getElementById("jp-col-height-hdr");
+  if (heightHdr) {
+    heightHdr.textContent = (subtab === "shiro" || subtab === "onsen") ? "分類" : "標高";
+  }
+  renderJapanRoster();
+}
+
+function renderJapanRoster() {
+  const tbody = document.getElementById("roster-jp-tbody");
+  if (!tbody) return;
+  const pack = (JAPAN_LAYERS || {})[currentJapanSubtab];
+  if (pack && Array.isArray(pack.items)) {
+    const doneSub = pack.items.filter(it => isPeakDone(it.id)).length;
+    const totalJpAll = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).length), 0);
+    const doneJpAll = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
+    renderProgressBanner("progress-banner-jp", `🇯🇵 ${pack.label}進度`, doneSub, pack.items.length, `日本總計：${doneJpAll}/${totalJpAll}`);
+  }
+  if (!pack || !Array.isArray(pack.items)) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:16px;">資料載入中...</td></tr>`;
+    return;
+  }
+  const kw = (document.getElementById("jp-roster-search")?.value || "").trim().toLowerCase();
+  const st = document.getElementById("jp-roster-status")?.value || "all";
+  const isPeakCat = ["hyaku", "nihyaku", "sanbyaku"].includes(currentJapanSubtab);
+
+  const list = pack.items.filter(pk => {
+    const done = isPeakDone(pk.id);
+    if (kw && !`${pk.name || ""} ${pk.region || ""}`.toLowerCase().includes(kw)) return false;
+    if (st === "done" && !done) return false;
+    if (st === "undone" && done) return false;
+    return true;
+  });
+
+  if (!list.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:18px;">找不到符合條件的日本地點</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = list.map(pk => {
+    const dates = appState.climbDates[pk.id] || [];
+    const done = dates.length > 0;
+    const col5 = isPeakCat ? (pk.height ? `${pk.height} m` : "—") : (pack.label || "—");
+    return `
+      <tr class="roster-row" onclick="jumpToJapanItem('${escapeHtml(currentJapanSubtab)}', '${escapeHtml(pk.id)}')">
+        <td>${done ? "✅" : "⬜"}</td>
+        <td style="font-size:11px; color:#64748b;">${pk.no}</td>
+        <td><strong>${escapeHtml(pk.name)}</strong></td>
+        <td style="font-size:11px; color:#475569;">${escapeHtml(pk.region || "—")}</td>
+        <td style="font-size:11.5px;">${escapeHtml(col5)}</td>
+        <td style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
+      </tr>
+    `;
+  }).join("");
+}
+
+function jumpToJapanItem(lid, id) {
+  const pack = (JAPAN_LAYERS || {})[lid];
+  const found = pack && (pack.items || []).find(it => it.id === id);
+  if (!found) return;
+  closeRosterModal();
+  ensureMode("jp", { skipViewportReset: true }).then(() => {
+    centerMapForHalfSheet(found.lat, found.lng, 12);
+    openJapanPoiSheet(found);
+  });
+}
+
+function renderGpxRoster() {
+  const list = appState.gpxLogs || [];
+  const tb = document.getElementById("roster-gpx-tbody");
+  if (!tb) return;
+  if (!list.length) {
+    tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:18px;">尚未匯入 GPX 軌跡</td></tr>`;
+    return;
+  }
+  tb.innerHTML = list.map(g => `
+    <tr>
+      <td><input type="checkbox" ${g.visible !== false ? "checked" : ""} onchange="toggleGpxVisible(${Number(g.id)}, this.checked)" aria-label="在地圖顯示軌跡" /></td>
+      <td><input value="${escapeHtml(g.displayName || g.name || "GPX")}" style="width:100%;border:1px solid #dde5e1;border-radius:6px;padding:4px 6px;font-size:12px;" onchange="renameGpxLog(${Number(g.id)}, this.value)" /></td>
+      <td style="font-size:11px;">${escapeHtml(g.date || "--")}</td>
+      <td>${Number(g.distKm || 0)} km</td>
+      <td>${Number(g.elevGain || 0)} m</td>
+      <td><button type="button" class="circle-icon-btn" style="width:28px;height:28px;font-size:12px;" onclick="deleteGpxLog(${Number(g.id)})" aria-label="刪除軌跡">🗑</button></td>
+    </tr>
+  `).join("");
+}
+
+function renameGpxLog(id, name) {
+  const g = (appState.gpxLogs || []).find(x => x.id === id);
+  if (g) { g.displayName = name; saveState({ skipMap: true }); }
+}
+
+function toggleGpxVisible(id, vis) {
+  const g = (appState.gpxLogs || []).find(x => x.id === id);
+  if (g) { g.visible = vis; saveState({ skipMap: true }); renderVisibleGpxTracks(); }
+}
+
+function deleteGpxLog(id) {
+  appState.gpxLogs = (appState.gpxLogs || []).filter(x => x.id !== id);
+  saveState({ skipMap: true });
+  renderGpxRoster();
+  renderVisibleGpxTracks();
+  showToast("已刪除 GPX 軌跡");
+}
+
+function renderVisibleGpxTracks() {
+  layers.gpxTrack.clearLayers();
+  if (appMode === "jp") return;
+  (appState.gpxLogs || []).forEach(g => {
+    if (g.visible === false || !g.latlngs || g.latlngs.length < 2) return;
+    L.polyline(g.latlngs, { color: "#0284c7", weight: 4, opacity: 0.88 }).addTo(layers.gpxTrack);
+  });
+}
+
+/**
+ * 16. GPX 匯入解析（新增邊界框預篩，速度提升 ~100 倍 + NaN 防護）
+ */
+document.querySelectorAll(".gpx-file-input").forEach(inputEl => {
+  inputEl.addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      try {
+        const parser = new DOMParser();
+        const xml = parser.parseFromString(evt.target.result, "text/xml");
+        const trkpts = Array.from(xml.querySelectorAll("trkpt"));
+        if (trkpts.length < 2) {
+          showToast("GPX 檔案內沒有足夠的軌跡點。", "warn");
+          return;
+        }
+
+        let totalDistMeters = 0, totalElevGain = 0;
+        let startTime = null, endTime = null;
+        const latlngs = [], realEles = [];
+        const newlyUnlocked = [];
+        let prevLat = null, prevLng = null, prevEle = null;
+
+        for (let i = 0; i < trkpts.length; i++) {
+          const pt = trkpts[i];
+          const lat = parseFloat(pt.getAttribute("lat"));
+          const lng = parseFloat(pt.getAttribute("lon"));
+          if (!isFinite(lat) || !isFinite(lng)) continue;
+
+          const eleNode = pt.querySelector("ele");
+          const ele = eleNode ? parseFloat(eleNode.textContent) : 0;
+          const validEle = isFinite(ele) ? ele : 0;
+          const timeNode = pt.querySelector("time");
+          const time = timeNode ? new Date(timeNode.textContent) : null;
+
+          if (time && !isNaN(time)) {
+            if (!startTime) startTime = time;
+            endTime = time;
+          }
+          latlngs.push([lat, lng]);
+          realEles.push(Math.round(validEle));
+
+          if (prevLat !== null) {
+            totalDistMeters += getDistanceMeters(prevLat, prevLng, lat, lng);
+            if (validEle > prevEle) totalElevGain += (validEle - prevEle);
+          }
+          prevLat = lat;
+          prevLng = lng;
+          prevEle = validEle;
+        }
+
+        if (latlngs.length < 2) {
+          showToast("GPX 檔案內無有效座標點。", "warn");
+          return;
+        }
+
+        const gpxDate = (startTime && !isNaN(startTime))
+          ? startTime.toISOString().slice(0, 10)
+          : new Date().toISOString().slice(0, 10);
+
+        const hitIds = new Set();
+        const recordHit = pk => {
+          if (hitIds.has(pk.id)) return;
+          hitIds.add(pk.id);
+          if (!appState.climbDates[pk.id]) appState.climbDates[pk.id] = [];
+          if (!appState.climbDates[pk.id].includes(gpxDate)) {
+            appState.climbDates[pk.id].unshift(gpxDate);
+            appState.climbDates[pk.id].sort().reverse();
+            syncPairedPeakDates(pk.id);
+            newlyUnlocked.push(pk.name);
+          }
+        };
+
+        // 先計算軌跡外接框，快速排除無關山峰
+        let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+        for (let i = 0; i < latlngs.length; i++) {
+          const [la, ln] = latlngs[i];
+          if (la < minLat) minLat = la;
+          if (la > maxLat) maxLat = la;
+          if (ln < minLng) minLng = ln;
+          if (ln > maxLng) maxLng = ln;
+        }
+        const pad = 0.001;
+        const candidatePeaks = ALL_PEAKS_ELEV.filter(pk =>
+          pk.lat >= minLat - pad && pk.lat <= maxLat + pad &&
+          pk.lng >= minLng - pad && pk.lng <= maxLng + pad
+        );
+
+        for (let i = 0; i < latlngs.length; i++) {
+          const [lat, lng] = latlngs[i];
+          for (let p = 0; p < candidatePeaks.length; p++) {
+            const pk = candidatePeaks[p];
+            if (hitIds.has(pk.id)) continue;
+            if (Math.abs(lat - pk.lat) < 0.00075 && Math.abs(lng - pk.lng) < 0.00075) {
+              if (getDistanceMeters(lat, lng, pk.lat, pk.lng) <= 65) recordHit(pk);
+            }
+          }
+        }
+
+        const distKm = totalDistMeters / 1000;
+        const speedKmh = (startTime && endTime && endTime > startTime)
+          ? distKm / ((endTime - startTime) / 3600000) : 0;
+
+        const step = Math.max(1, Math.floor(latlngs.length / 400));
+        const storedLatlngs = latlngs.filter((_, i) => i % step === 0 || i === latlngs.length - 1);
+        appState.gpxLogs.push({
+          id: Date.now(),
+          name: file.name,
+          displayName: file.name.replace(/\.gpx$/i, ""),
+          date: gpxDate,
+          distKm: Number(distKm.toFixed(2)),
+          elevGain: Math.round(totalElevGain),
+          speedKmh: Number(speedKmh.toFixed(2)),
+          latlngs: storedLatlngs,
+          visible: true
+        });
+
+        saveState({ peaksOnly: true });
+        renderVisibleGpxTracks();
+        if (storedLatlngs.length >= 2) {
+          map.fitBounds(L.latLngBounds(storedLatlngs), { padding: [40, 40] });
+        }
+
+        const uniqueHits = [...new Set(newlyUnlocked)];
+        showToast(
+          `✅ GPX 匯入完成（${gpxDate}）\n距離 ${distKm.toFixed(2)} km · 爬升 ${Math.round(totalElevGain)} m` +
+          (uniqueHits.length ? `\n🏔️ 自動解鎖：${uniqueHits.join("、")}` : ""),
+          "success",
+          5000
+        );
+      } catch (_) {
+        showToast("解析 GPX 檔案失敗，請確認檔案格式正確。", "error");
+      }
+      e.target.value = "";
+    };
+    reader.readAsText(file);
+  });
+});
+
+/**
+ * 17. 儀表板進度條、JSON 備份還原與 Service Worker
+ */
+function updateDashboard() {
+  const sunsetPill = document.getElementById("top-sunset-pill");
+  const progLabel = document.getElementById("brand-progress-label");
+  const progCount = document.getElementById("brand-progress-count");
+  const progFill = document.getElementById("brand-progress-fill");
+
+  if (appMode === "jp") {
+    if (sunsetPill) sunsetPill.textContent = `🌇 ${getSunsetTime(35.3606, 138.7274, 9)}`;
+    const totalJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).length), 0) || 501;
+    const doneJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
+    if (progLabel) progLabel.textContent = "日本名山城湯";
+    if (progCount) progCount.textContent = `${doneJp} / ${totalJp}`;
+    if (progFill) progFill.style.width = `${Math.min(100, Math.round((doneJp / Math.max(1, totalJp)) * 100))}%`;
+  } else {
+    if (sunsetPill) sunsetPill.textContent = `🌇 ${getSunsetTime(22.345, 114.145, 8)}`;
+    const totalHk = HK100_DATA.length || 100;
+    const doneHk = HK100_DATA.filter(p => isPeakDone(p.id)).length;
+    if (progLabel) progLabel.textContent = "香港百登";
+    if (progCount) progCount.textContent = `${doneHk} / ${totalHk}`;
+    if (progFill) progFill.style.width = `${Math.min(100, Math.round((doneHk / Math.max(1, totalHk)) * 100))}%`;
+  }
+}
+
+function exportBackup() {
+  const done100 = HK100_DATA.filter(p => isPeakDone(p.id)).length;
+  const doneJp = Object.keys(appState.climbDates || {}).filter(k => k.startsWith("jp_") && isPeakDone(k)).length;
+  const ymd = new Date().toISOString().slice(0, 10);
+  downloadBlob(
+    JSON.stringify(appState, null, 2),
+    "application/json",
+    `TrailJournal_HK100-${done100}_JP-${doneJp}_${ymd}.json`
+  );
+  showToast("⬇️ 已匯出完整紀錄備份檔", "success");
+}
+
+document.getElementById("restore-input").addEventListener("change", function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    try {
+      const parsed = JSON.parse(evt.target.result);
+      appState = Object.assign(defaultAppState(), parsed);
+      applyCustomOverrides();
+      saveState();
+      renderSavedPlansUI();
+      renderVisibleGpxTracks();
+      renderGpxRoster();
+      showToast("✅ 備份還原成功！", "success");
+    } catch (_) {
+      showToast("讀取 JSON 備份檔失敗。", "error");
+    }
+    e.target.value = "";
+  };
+  reader.readAsText(file);
+});
+
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  });
+}
+
+/**
+ * 18. 香港／日本模式切換（記憶各自視角、無定時器搶佔跳轉）
+ */
+async function ensureMode(targetMode, opts = {}) {
+  if (appMode !== targetMode) {
+    try {
+      const c = map.getCenter();
+      savedModeViewports[appMode] = { center: [c.lat, c.lng], zoom: map.getZoom() };
+    } catch (_) {}
+    appMode = targetMode;
+    localStorage.setItem("hk_atlas_mode", targetMode);
+    if (targetMode === "jp") await ensureJapanLayersLoaded();
+    applyAppMode(opts);
+  } else if (targetMode === "jp" && !japanLayersLoaded) {
+    await ensureJapanLayersLoaded();
+    renderJapanLayers();
+  }
+}
+
+async function toggleAppMode() {
+  const nextMode = appMode === "hk" ? "jp" : "hk";
+  closeSheet();
+  await ensureMode(nextMode, { skipViewportReset: false });
+}
+
+function updateBasemapOptionsForMode() {
+  const sel = document.getElementById("basemap-select");
+  if (!sel) return;
+  if (appMode === "jp") {
+    sel.innerHTML = `
+      <option value="gsi_std">JP 国土地理院 標準地図</option>
+      <option value="gsi_pale">JP 国土地理院 淡色地図</option>
+      <option value="opentopo_world">OpenTopoMap（全球）</option>
+      <option value="osm">OpenStreetMap</option>
+      <option value="esri">ESRI 淺色底圖</option>`;
+    sel.value = "gsi_std";
+    switchBasemap("gsi_std");
+  } else {
+    sel.innerHTML = `
+      <option value="landsd_topo">HK 香港地政總署・地形圖</option>
+      <option value="landsd_imagery">HK 香港地政總署・影像圖</option>
+      <option value="opentopo_contour">OpenTopoMap（含香港標籤）</option>
+      <option value="esri">ESRI 淺色底圖</option>`;
+    sel.value = "landsd_topo";
+    switchBasemap("landsd_topo");
+  }
+}
+
+function applyAppMode(opts = {}) {
+  const isJp = appMode === "jp";
+  const btn = document.getElementById("mode-toggle-btn");
+  if (btn) {
+    btn.textContent = isJp ? "🇭🇰 香港模式" : "🇯🇵 日本模式";
+    btn.classList.toggle("btn-jp-active", isJp);
+  }
+
+  const mobIco = document.getElementById("tab-mode-ico");
+  const mobLbl = document.getElementById("tab-mode-lbl");
+  if (mobIco) mobIco.textContent = isJp ? "🇭🇰" : "🇯🇵";
+  if (mobLbl) mobLbl.textContent = isJp ? "香港模式" : "日本模式";
+
+  const plannerBtn = document.getElementById("planner-toggle-btn-desk");
+  if (plannerBtn) plannerBtn.style.display = isJp ? "none" : "";
+
+  document.querySelectorAll("[data-mode-hk]").forEach(el => {
+    el.style.display = isJp ? "none" : "";
+  });
+  document.querySelectorAll("[data-mode-jp]").forEach(el => {
+    el.style.display = isJp ? "" : "none";
+  });
+
+  if (isJp) {
+    if (plannerMode) togglePlannerMode();
+    Object.keys(layers).forEach(k => {
+      if (k.startsWith("jp_") || k === "userLoc") return;
+      if (layers[k] && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
+    });
+    selectedRouteLayer.clearLayers();
+    map.setMinZoom(5);
+    map.setMaxBounds(JP_MAX_BOUNDS);
+    if (!opts.skipViewportReset) {
+      const vp = savedModeViewports.jp || JP_DEFAULT_VP;
+      map.setView(vp.center, vp.zoom);
+    }
+    updateBasemapOptionsForMode();
+    renderJapanLayers();
+  } else {
+    clearJapanLayersFromMap();
+    map.setMaxBounds(null);
+    map.setMinZoom(10);
+    if (!opts.skipViewportReset) {
+      const vp = savedModeViewports.hk || HK_DEFAULT_VP;
+      map.setView(vp.center, vp.zoom);
+    }
+    updateBasemapOptionsForMode();
+    renderAllLayers();
+    syncLayers();
+    ensurePlannerLayersOnMap();
+    renderVisibleGpxTracks();
+    if (plannedPoints.length >= 2) updatePlannerUI();
+  }
+
+  requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+  updateDashboard();
+}
+
+const JP_LAYER_STYLE = {
+  hyaku: { color: "#dc2626", radius: 6 },
+  nihyaku: { color: "#f97316", radius: 6 },
+  sanbyaku: { color: "#eab308", radius: 6 },
+  shiro: { color: "#7c3aed", radius: 6 },
+  onsen: { color: "#0284c7", radius: 6 }
+};
+
+function clearJapanLayersFromMap() {
+  JP_ALLOWED_CATS.forEach(lid => {
+    const key = "jp_" + lid;
+    if (layers[key] && map.hasLayer(layers[key])) map.removeLayer(layers[key]);
+    if (layers[key]) layers[key].clearLayers();
+  });
+}
+
+function createJpCircleMarker(pk, lid) {
+  const st = JP_LAYER_STYLE[lid] || { color: "#64748b", radius: 6 };
+  const done = isPeakDone(pk.id);
+  const isPeakCat = ["hyaku", "nihyaku", "sanbyaku"].includes(lid);
+  const m = L.circleMarker([pk.lat, pk.lng], {
+    renderer: jpCanvasRenderer,
+    radius: 6.5,
+    color: done ? "#fef08a" : "#ffffff",
+    weight: done ? 2 : 1.5,
+    fillColor: done ? "#16a34a" : st.color,
+    fillOpacity: 0.95,
+    opacity: 1,
+    interactive: true,
+    bubblingMouseEvents: false
+  });
+  const tip = (isPeakCat && pk.height) ? `${pk.no}. ${pk.name}（${pk.height}m）` : `${pk.no}. ${pk.name}`;
+  m.bindTooltip(tip, { direction: "top", opacity: 0.95 });
+  m.on("click", e => {
+    if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+    openJapanPoiSheet(pk);
+  });
+  return m;
+}
+
+function renderJapanLayers() {
+  clearJapanLayersFromMap();
+  if (appMode !== "jp") return;
+  const data = JAPAN_LAYERS || {};
+  JP_ALLOWED_CATS.forEach(lid => {
+    const el = document.getElementById("jp-toggle-" + lid);
+    if (el) el.checked = !!japanLayerVisibility[lid];
+  });
+  JP_ALLOWED_CATS.forEach(lid => {
+    if (!japanLayerVisibility[lid]) return;
+    const pack = data[lid];
+    if (!pack || !pack.items || !pack.items.length) return;
+    const key = "jp_" + lid;
+    if (!layers[key]) layers[key] = L.layerGroup();
+    layers[key].clearLayers();
+    pack.items.forEach(pk => {
+      if (!pk || pk.lat == null || pk.lng == null) return;
+      createJpCircleMarker(pk, lid).addTo(layers[key]);
+    });
+    layers[key].addTo(map);
+  });
+}
+
+function toggleJapanLayer(lid, checked) {
+  if (!JP_ALLOWED_CATS.includes(lid)) return;
+  japanLayerVisibility[lid] = !!checked;
+  localStorage.setItem("jp_layer_vis", JSON.stringify(japanLayerVisibility));
+  const key = "jp_" + lid;
+  if (!checked) {
+    if (layers[key] && map.hasLayer(layers[key])) map.removeLayer(layers[key]);
+    if (layers[key]) layers[key].clearLayers();
+    return;
+  }
+  const pack = (JAPAN_LAYERS || {})[lid];
+  if (!pack || !pack.items) return;
+  if (!layers[key]) layers[key] = L.layerGroup();
+  layers[key].clearLayers();
+  pack.items.forEach(pk => {
+    if (!pk || pk.lat == null || pk.lng == null) return;
+    createJpCircleMarker(pk, lid).addTo(layers[key]);
+  });
+  layers[key].addTo(map);
+}
+
+function openJapanPoiSheet(pk) {
+  if (!pk) return;
+  activeItem = { type: "japan", data: pk };
+  selectedRouteLayer.clearLayers();
+  ["route-nearest-post-banner", "custom-facility-editor", "sheet-gpx-btn", "elev-profile-box"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+
+  const dates = (appState.climbDates && appState.climbDates[pk.id]) || [];
+  const done = dates.length > 0;
+  const isPeakCat = ["hyaku", "nihyaku", "sanbyaku"].includes(pk.list);
+  const validHeight = isPeakCat && pk.height;
+
+  document.getElementById("sheet-title").textContent = pk.name || "日本地點";
+  const badge = document.getElementById("sheet-badge");
+  if (badge) { badge.textContent = pk.listLabel || "日本"; badge.className = "peak-badge jp"; }
+  document.getElementById("sheet-subtitle").textContent = [pk.region, validHeight ? `${pk.height} m` : ""].filter(Boolean).join(" · ");
+
+  const grid = document.getElementById("meta-grid-container");
+  grid.className = "meta-grid";
+  ["meta-box-1", "meta-box-2", "meta-box-3", "meta-box-4"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "block";
+  });
+
+  document.getElementById("meta-1-label").textContent = validHeight ? "標高" : "地區";
+  document.getElementById("meta-1-val").textContent = validHeight ? `${pk.height} m` : (pk.region || "日本");
+  document.getElementById("meta-2-label").textContent = "分類";
+  document.getElementById("meta-2-val").textContent = pk.listLabel || "";
+  document.getElementById("meta-3-label").textContent = "編號";
+  document.getElementById("meta-3-val").textContent = `No.${pk.no || ""}`;
+  document.getElementById("meta-4-label").textContent = "今日日落 (JST)";
+  document.getElementById("meta-4-val").textContent = getSunsetTime(pk.lat, pk.lng, 9);
+
+  document.getElementById("sheet-terrains").innerHTML = `<span class="t-tag">🇯🇵 ${escapeHtml(pk.listLabel || "")}</span>`;
+  document.getElementById("sheet-body").innerHTML = `
+    <div class="info-row">📍 <strong>座標：</strong>${Number(pk.lat).toFixed(5)}, ${Number(pk.lng).toFixed(5)}</div>
+    <div class="info-row">🏷 <strong>分類：</strong>${escapeHtml(pk.listLabel || "—")} No.${escapeHtml(pk.no || "—")}</div>
+    <div class="sheet-quick-links">
+      <a class="quick-link-pill" href="https://maps.google.com/?q=${pk.lat},${pk.lng}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps 位置</a>
+    </div>
+  `;
+
+  // 統一使用個人紀錄與筆記盒（支援新增／單筆刪除日期與筆記）
+  renderPersonalLogBox(pk.id, true);
+
+  const btn = document.getElementById("sheet-check-btn");
+  if (btn) {
+    btn.className = done ? "btn-check done" : "btn-check";
+    btn.textContent = done ? "🏅 已到訪（點擊新增今日打卡）" : "✓ 標記今日已到訪";
+    btn.onclick = () => {
+      if (!appState.climbDates) appState.climbDates = {};
+      const today = new Date().toISOString().slice(0, 10);
+      if (!appState.climbDates[pk.id]) appState.climbDates[pk.id] = [];
+      if (!appState.climbDates[pk.id].includes(today)) {
+        appState.climbDates[pk.id].unshift(today);
+        appState.climbDates[pk.id].sort().reverse();
+      }
+      saveState();
+      openJapanPoiSheet(pk);
+      showToast(`🇯🇵 已記錄今日到訪：${pk.name}`, "success");
+    };
+  }
+  openSheetHalf();
+}
+
+// 啟動載入
+loadDatabases();
