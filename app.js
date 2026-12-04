@@ -224,8 +224,17 @@ const HK_REGIONS_ORDER = ["新界中", "新界東", "新界東北", "新界北",
 const HK_LAYER_CHECKBOX_IDS = [
   "toggle-hk100", "toggle-peaks", "toggle-seasonal",
   "toggle-maclehose", "toggle-wilson", "toggle-lantau", "toggle-hktrail",
-  "toggle-ancient", "toggle-country", "toggle-challenge", "toggle-posts"
+  "toggle-ancient", "toggle-country",
+  "toggle-ch-ridge", "toggle-ch-scenic", "toggle-ch-rock", "toggle-ch-cliff",
+  "toggle-posts"
 ];
+
+const CH_THEME_META = {
+  ridge:  { label: "經典連走", color: "#dc2626", dash: "8, 7", layerKey: "ch_ridge" },
+  scenic: { label: "登頂海島", color: "#0284c7", dash: "8, 7", layerKey: "ch_scenic" },
+  rock:   { label: "奇石秘境", color: "#b45309", dash: "7, 6", layerKey: "ch_rock" },
+  cliff:  { label: "險脊棧道", color: "#881337", dash: "5, 6", layerKey: "ch_cliff" }
+};
 
 function getModeFlagSvg(region) {
   if (region === "hk") {
@@ -566,7 +575,10 @@ const layers = {
   ancient: L.layerGroup(),
   country: L.layerGroup(),
   posts: L.layerGroup(),
-  challenge: L.layerGroup(),
+  ch_ridge: L.layerGroup(),
+  ch_scenic: L.layerGroup(),
+  ch_rock: L.layerGroup(),
+  ch_cliff: L.layerGroup(),
   planner: L.layerGroup(),
   plannerNodes: L.layerGroup(),
   gpxTrack: L.layerGroup(),
@@ -585,7 +597,10 @@ function syncLayers(opts = {}) {
     ["toggle-hktrail", "hktrail"],
     ["toggle-ancient", "ancient"],
     ["toggle-country", "country"],
-    ["toggle-challenge", "challenge"],
+    ["toggle-ch-ridge", "ch_ridge"],
+    ["toggle-ch-scenic", "ch_scenic"],
+    ["toggle-ch-rock", "ch_rock"],
+    ["toggle-ch-cliff", "ch_cliff"],
     ["toggle-posts", "posts"]
   ];
   mapPairs.forEach(([cbId, layerKey]) => {
@@ -634,17 +649,20 @@ function applyHkLayerPreset(preset) {
     hk100_default: {
       "toggle-hk100": true, "toggle-peaks": false, "toggle-posts": false, "toggle-seasonal": true,
       "toggle-maclehose": true, "toggle-wilson": true, "toggle-lantau": true, "toggle-hktrail": true,
-      "toggle-ancient": true, "toggle-country": false, "toggle-challenge": true
+      "toggle-ancient": true, "toggle-country": false,
+      "toggle-ch-ridge": true, "toggle-ch-scenic": true, "toggle-ch-rock": false, "toggle-ch-cliff": false
     },
     all_trails: {
       "toggle-hk100": false, "toggle-peaks": false, "toggle-posts": false, "toggle-seasonal": false,
       "toggle-maclehose": true, "toggle-wilson": true, "toggle-lantau": true, "toggle-hktrail": true,
-      "toggle-ancient": true, "toggle-country": true, "toggle-challenge": true
+      "toggle-ancient": true, "toggle-country": true,
+      "toggle-ch-ridge": true, "toggle-ch-scenic": true, "toggle-ch-rock": true, "toggle-ch-cliff": true
     },
     peaks_only: {
       "toggle-hk100": true, "toggle-peaks": true, "toggle-posts": false, "toggle-seasonal": false,
       "toggle-maclehose": false, "toggle-wilson": false, "toggle-lantau": false, "toggle-hktrail": false,
-      "toggle-ancient": false, "toggle-country": false, "toggle-challenge": false
+      "toggle-ancient": false, "toggle-country": false,
+      "toggle-ch-ridge": false, "toggle-ch-scenic": false, "toggle-ch-rock": false, "toggle-ch-cliff": false
     }
   };
   const cfg = presets[preset];
@@ -1576,7 +1594,9 @@ function renderTrailLayers() {
 
 function renderChallengeLayer() {
   if (appMode === "jp") return 0;
-  layers.challenge.clearLayers();
+  ["ch_ridge", "ch_scenic", "ch_rock", "ch_cliff"].forEach(k => {
+    if (layers[k]) layers[k].clearLayers();
+  });
   let visibleCount = 0;
   CHALLENGE_DATA.forEach(ch => {
     const estH = ch.estHours || Number((ch.distKm / 2.6).toFixed(1));
@@ -1588,14 +1608,19 @@ function renderChallengeLayer() {
       drawCoords = ch.coords.slice(0, Math.ceil(ch.coords.length / 2));
     }
 
-    const tip = `${ch.name} · ${ch.distKm} km · ${ch.diff}★${isWishlisted(ch.id) ? " ⭐" : ""}`;
+    const themeKey = CH_THEME_META[ch.theme] ? ch.theme : "ridge";
+    const meta = CH_THEME_META[themeKey];
+    const targetGroup = layers[meta.layerKey];
+    if (!targetGroup) return;
+
+    const tip = `[${meta.label}] ${ch.name} · ${ch.distKm} km · ${ch.diff}★${isWishlisted(ch.id) ? " ⭐" : ""}`;
     addInteractivePolyline(drawCoords, {
-      color: isDone ? "#d97706" : "#dc2626",
-      weight: 4,
+      color: isDone ? "#d97706" : meta.color,
+      weight: isDone ? 5 : 4,
       opacity: 0.88,
-      dashArray: isDone ? null : "8, 8"
-    }, layers.challenge, clickLatLng => openRouteSheet(ch, "challenge", clickLatLng), tip);
-    if (map.hasLayer(layers.challenge)) visibleCount++;
+      dashArray: isDone ? null : meta.dash
+    }, targetGroup, clickLatLng => openRouteSheet(ch, "challenge", clickLatLng), tip);
+    if (map.hasLayer(targetGroup)) visibleCount++;
   });
   return visibleCount;
 }
@@ -3058,7 +3083,7 @@ function runGlobalQuickSearch(rawKw) {
       <div class="qs-quick-picks">
         ${presets.map(t => `<button type="button" class="qs-pick-chip" onclick="fillQuickSearchTerm('${t}')">${t}</button>`).join("")}
       </div>
-      <div style="font-size:11.5px; color:#64748b; padding:2px 4px;">輸入關鍵字即時搜尋香港百登、210 標高柱、174 條官方山徑、37 條特色路線及日本 501 個名錄地點...</div>
+      <div style="font-size:11.5px; color:#64748b; padding:2px 4px;">輸入關鍵字即時搜尋香港百登、210 標高柱、174 條官方山徑、39 條特色路線及日本 501 個名錄地點...</div>
     `;
     return;
   }
@@ -3089,11 +3114,13 @@ function runGlobalQuickSearch(rawKw) {
     }
   });
   CHALLENGE_DATA.forEach(ch => {
-    if ((ch.name || "").toLowerCase().includes(kw)) {
+    const hay = `${ch.name || ""} ${ch.category || ""} ${ch.region || ""}`.toLowerCase();
+    if (hay.includes(kw)) {
+      const thLabel = (CH_THEME_META[ch.theme]?.label) || ch.category || "特色路線";
       hits.push({
-        tag: `🔥 特色路線${isWishlisted(ch.id) ? " ⭐" : ""}`,
+        tag: `🔥 ${thLabel}${isWishlisted(ch.id) ? " ⭐" : ""}`,
         title: ch.name,
-        sub: `${ch.distKm} km · 難${ch.diff}★`,
+        sub: `${ch.region ? ch.region + " · " : ""}${ch.distKm} km · 難${ch.diff}★`,
         action: () => { ensureMode("hk", { skipViewportReset: true }).then(() => openRouteSheet(ch, "challenge", null, true)); }
       });
     }
@@ -3255,6 +3282,7 @@ function locateUser() {
 let currentRosterTab = "hk100";
 let currentJapanSubtab = "hyaku";
 let currentTrailSubtab = "all";
+let currentChallengeSubtab = "all";
 
 function openRosterModal(preferredTab = null) {
   const tab = preferredTab || (appMode === "jp" ? "jp" : (currentRosterTab === "jp" ? "hk100" : currentRosterTab));
@@ -3300,7 +3328,7 @@ function switchRosterTab(tab) {
     hk100: `📋 香港百登（${HK100_DATA.length || 100}座）`,
     trig: `📐 標高柱（全港 ${PEAKS_DATA.length || 210}座）`,
     trail: "🥾 官方山徑（遠足徑・古道・郊遊徑）",
-    challenge: `🔥 特色路線（${CHALLENGE_DATA.length || 37}條）`,
+    challenge: `🔥 特色路線（${CHALLENGE_DATA.length || 39}條）`,
     jp: `${inlineFlagSvg("jp")}日本名山・名城・名湯`,
     gpx: "📁 GPX 軌跡與紀錄備份"
   };
@@ -3351,7 +3379,7 @@ function renderStatsRoster() {
   const major4All = TRAILS_4_DATA.filter(tr => ["maclehose", "wilson", "lantau", "hktrail"].includes(tr.trailGroup));
   const major4Done = major4All.filter(tr => appState.completedTrails.includes(tr.id)).length;
   const doneCh = CHALLENGE_DATA.filter(c => appState.completedChallenges.includes(c.id)).length;
-  const totalCh = CHALLENGE_DATA.length || 37;
+  const totalCh = CHALLENGE_DATA.length || 39;
   const totalJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).length), 0) || 501;
   const doneJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
   const gpxLogs = appState.gpxLogs || [];
@@ -3509,16 +3537,32 @@ function renderTrigRoster() {
   }).join("");
 }
 
+function switchChallengeSubtab(subtab) {
+  currentChallengeSubtab = subtab;
+  document.querySelectorAll("#challenge-subtabs-bar .jp-subtab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.chtab === subtab);
+  });
+  renderChallengeRoster();
+}
+
 function renderChallengeRoster() {
   const doneCh = CHALLENGE_DATA.filter(c => appState.completedChallenges.includes(c.id)).length;
-  renderProgressBanner("progress-banner-challenge", "🔥 特色路線進度", doneCh, CHALLENGE_DATA.length || 37);
+  const subLabel = currentChallengeSubtab === "all" ? "🔥 特色路線進度" : `🔥 ${CH_THEME_META[currentChallengeSubtab]?.label || "特色路線"}進度`;
+  const scopeList = currentChallengeSubtab === "all"
+    ? CHALLENGE_DATA
+    : CHALLENGE_DATA.filter(c => (c.theme || "ridge") === currentChallengeSubtab);
+  const scopeDone = scopeList.filter(c => appState.completedChallenges.includes(c.id)).length;
+  renderProgressBanner("progress-banner-challenge", subLabel, scopeDone, scopeList.length || (currentChallengeSubtab === "all" ? 39 : 0), currentChallengeSubtab === "all" ? "" : `特色總計：${doneCh}/${CHALLENGE_DATA.length || 39}`);
+
   const kw = (document.getElementById("challenge-roster-search")?.value || "").trim().toLowerCase();
+  const reg = document.getElementById("challenge-roster-region")?.value || "all";
   const st = document.getElementById("challenge-roster-status")?.value || "all";
   const sort = document.getElementById("challenge-roster-sort")?.value || "dist_desc";
 
-  const list = CHALLENGE_DATA.filter(ch => {
+  const list = scopeList.filter(ch => {
     const done = appState.completedChallenges.includes(ch.id);
-    if (kw && !(ch.name || "").toLowerCase().includes(kw)) return false;
+    if (kw && !`${ch.name || ""} ${ch.category || ""} ${ch.region || ""}`.toLowerCase().includes(kw)) return false;
+    if (reg !== "all" && !matchRegionStrict(ch.region, reg)) return false;
     if (st === "wishlist" && !isWishlisted(ch.id)) return false;
     if (st === "done" && !done) return false;
     if (st === "undone" && done) return false;
@@ -3538,11 +3582,18 @@ function renderChallengeRoster() {
   tb.innerHTML = list.map(ch => {
     const done = appState.completedChallenges.includes(ch.id);
     const wish = isWishlisted(ch.id);
+    const meta = CH_THEME_META[ch.theme] || CH_THEME_META.ridge;
     const scVal = isFinite(Number(ch.scenery)) ? `${Number(ch.scenery).toFixed(1)}★` : "--";
     return `
       <tr class="roster-row" onclick="openRouteById('${escapeHtml(ch.id)}', 'challenge')">
         <td>${done ? "✅" : "⬜"}</td>
-        <td><strong>${escapeHtml(ch.name)}</strong>${wish ? `<span class="wish-star-inline" title="想去清單">⭐</span>` : ""}${ch.trackQuality === "sparse" ? ` <span style="font-size:10px;color:#b45309;">(示意)</span>` : ""}</td>
+        <td>
+          <div>
+            <span class="trail-cat-pill" style="background:${meta.color}18; color:${meta.color};">${escapeHtml(meta.label)}</span>
+            <strong>${escapeHtml(ch.name)}</strong>${wish ? `<span class="wish-star-inline" title="想去清單">⭐</span>` : ""}
+          </div>
+          ${ch.region ? `<div style="font-size:10.5px; color:#64748b; margin-top:2px;">${escapeHtml(ch.region)}</div>` : ""}
+        </td>
         <td class="num-cell">${ch.distKm} km</td>
         <td class="num-cell">${ch.diff}★</td>
         <td class="num-cell">${scVal}</td>
@@ -4044,7 +4095,7 @@ function applyAppMode(opts = {}) {
   if (isJp) {
     if (plannerMode) togglePlannerMode();
     if (map.hasLayer(contourHillshadeOverlay)) map.removeLayer(contourHillshadeOverlay);
-    ["maclehose", "wilson", "lantau", "hktrail", "ancient", "country", "challenge"].forEach(g => {
+    ["maclehose", "wilson", "lantau", "hktrail", "ancient", "country", "ch_ridge", "ch_scenic", "ch_rock", "ch_cliff"].forEach(g => {
       if (layers[g]) layers[g].clearLayers();
     });
     Object.keys(layers).forEach(k => {
@@ -4069,7 +4120,7 @@ function applyAppMode(opts = {}) {
   } else {
     clearJapanLayersFromMap();
     if (map.hasLayer(jpCanvasRenderer)) map.removeLayer(jpCanvasRenderer);
-    ["maclehose", "wilson", "lantau", "hktrail", "ancient", "country", "challenge"].forEach(g => {
+    ["maclehose", "wilson", "lantau", "hktrail", "ancient", "country", "ch_ridge", "ch_scenic", "ch_rock", "ch_cliff"].forEach(g => {
       if (layers[g]) layers[g].clearLayers();
     });
     if (map.hasLayer(trailCanvasRenderer)) map.removeLayer(trailCanvasRenderer);
