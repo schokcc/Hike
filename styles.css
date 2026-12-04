@@ -76,7 +76,7 @@ label.btn:focus-within {
   outline-offset: 2px;
 }
 
-/* ========== iOS PWA Standalone：全螢幕滿版地圖 + 狀態列柔和漸層遮罩（消除頂部大片灰塊） ========== */
+/* ========== iOS PWA Standalone：原生狀態列不遮擋、不位移、無多餘灰塊或模糊遮罩 ========== */
 @media all and (display-mode: standalone),
        all and (display-mode: fullscreen) {
   *, *::before, *::after {
@@ -84,7 +84,7 @@ label.btn:focus-within {
     backdrop-filter: none !important;
   }
   html, body {
-    background: var(--map-bg) !important;
+    background: #ffffff !important;
   }
   .brand-logo-btn,
   .btn:not(.btn-primary):not(.btn-active-mode):not(.btn-loc-sos),
@@ -123,7 +123,7 @@ html.pwa-standalone *::after {
 
 html.pwa-standalone,
 html.pwa-standalone body {
-  background: var(--map-bg) !important;
+  background: #ffffff !important;
 }
 
 html.pwa-standalone .brand-logo-btn,
@@ -157,30 +157,8 @@ html.pwa-standalone #pwa-install-box {
   display: none !important;
 }
 
-/* ========== 主骨架（地圖滿版延伸至螢幕最頂端） ========== */
+/* ========== 主骨架 ========== */
 body {
-  display: block;
-}
-
-/* 僅在滿版全螢幕 PWA 且具安全區時，於地圖頂部疊加極輕透明漸層，確保狀態列白字清晰、不再有生硬灰條 */
-#status-bar-fill {
-  display: none;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: calc(var(--safe-top) + 12px);
-  background: linear-gradient(
-    180deg,
-    rgba(15, 23, 42, 0.34) 0%,
-    rgba(15, 23, 42, 0.12) 58%,
-    rgba(15, 23, 42, 0) 100%
-  );
-  pointer-events: none;
-  z-index: 950;
-}
-
-html.pwa-standalone.has-safe-top #status-bar-fill {
   display: block;
 }
 

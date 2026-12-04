@@ -146,7 +146,7 @@ function setSheetTrustBadge(kind, label) {
 }
 
 /**
- * 1. iOS PWA Standalone 安全區域處理（全螢幕滿版地圖 + 柔和漸層遮罩，杜絕頂部大片灰條）
+ * 1. iOS PWA Standalone 偵測（交由原生 CSS env(safe-area-inset-*) 處理，不人工墊高或覆蓋 --safe-top）
  */
 (function detectPwaStandalone() {
   try {
@@ -158,32 +158,7 @@ function setSheetTrustBadge(kind, label) {
     document.documentElement.classList.add("pwa-standalone");
     if (document.body) document.body.classList.add("pwa-standalone");
 
-    function measureSafeTop() {
-      const probe = document.createElement("div");
-      probe.style.cssText = "position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top);visibility:hidden;pointer-events:none;";
-      document.body.appendChild(probe);
-      let h = probe.getBoundingClientRect().height || 0;
-      probe.remove();
-      // 僅當 WebView 真正滿版延伸至動態島／瀏海下方（screen.height 與 innerHeight 幾乎相等）且 env() 回傳 0 時才套用備援值；
-      // 若系統已自動在上方預留狀態列，則維持 0，絕不重複墊高產生大片灰塊
-      if (h < 1 && window.screen) {
-        const shortSide = Math.min(window.screen.width, window.screen.height);
-        const longSide = Math.max(window.screen.width, window.screen.height);
-        const ratio = longSide / Math.max(shortSide, 1);
-        const isPortrait = window.innerHeight >= window.innerWidth;
-        const expectedFull = isPortrait ? longSide : shortSide;
-        const spansFullScreen = Math.abs(expectedFull - window.innerHeight) < 20;
-        if (spansFullScreen && isPortrait && ratio > 1.9 && shortSide >= 375) {
-          h = (shortSide >= 390) ? 54 : 44;
-        }
-      }
-      return Math.round(h);
-    }
-
-    function applyInset() {
-      const h = measureSafeTop();
-      document.documentElement.style.setProperty("--safe-top", `${h}px`);
-      document.documentElement.classList.toggle("has-safe-top", h > 0);
+    function refreshMapSize() {
       try {
         if (typeof map !== "undefined" && map && map.invalidateSize) {
           map.invalidateSize({ pan: false });
@@ -191,10 +166,9 @@ function setSheetTrustBadge(kind, label) {
       } catch (_) {}
     }
 
-    applyInset();
-    setTimeout(applyInset, 120);
-    window.addEventListener("resize", applyInset, { passive: true });
-    window.addEventListener("orientationchange", () => setTimeout(applyInset, 280), { passive: true });
+    setTimeout(refreshMapSize, 120);
+    window.addEventListener("resize", refreshMapSize, { passive: true });
+    window.addEventListener("orientationchange", () => setTimeout(refreshMapSize, 280), { passive: true });
   } catch (_) {}
 })();
 
