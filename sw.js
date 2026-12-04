@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hk-trail-atlas-offline-v59';
+const CACHE_NAME = 'hk-trail-atlas-offline-v60';
 const TILE_CACHE = 'hk-tiles-v1';
 const TILE_LIMIT = 450;
 

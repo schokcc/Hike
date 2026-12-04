@@ -146,7 +146,7 @@ function setSheetTrustBadge(kind, label) {
 }
 
 /**
- * 1. iOS PWA Standalone 偵測（交由原生 CSS env(safe-area-inset-*) 處理，不人工墊高或覆蓋 --safe-top）
+ * 1. iOS PWA Standalone 偵測 + iOS 26/27 頂部自動模糊抑制（不覆蓋 --safe-top）
  */
 (function detectPwaStandalone() {
   try {
@@ -158,6 +158,18 @@ function setSheetTrustBadge(kind, label) {
     document.documentElement.classList.add("pwa-standalone");
     if (document.body) document.body.classList.add("pwa-standalone");
 
+    function nudgeIosBlurGuard() {
+      const guard = document.getElementById("ios-edge-blur-guard");
+      if (!guard) return;
+      // WebKit 需偵測固定元素由 >4px 抵達頂部 0~4px 才會關閉 iOS 26/27 頂部漸層模糊
+      guard.style.top = "5px";
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          guard.style.top = "0px";
+        });
+      });
+    }
+
     function refreshMapSize() {
       try {
         if (typeof map !== "undefined" && map && map.invalidateSize) {
@@ -166,9 +178,14 @@ function setSheetTrustBadge(kind, label) {
       } catch (_) {}
     }
 
-    setTimeout(refreshMapSize, 120);
+    nudgeIosBlurGuard();
+    setTimeout(() => { nudgeIosBlurGuard(); refreshMapSize(); }, 180);
+    window.addEventListener("pageshow", nudgeIosBlurGuard, { passive: true });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") nudgeIosBlurGuard();
+    });
     window.addEventListener("resize", refreshMapSize, { passive: true });
-    window.addEventListener("orientationchange", () => setTimeout(refreshMapSize, 280), { passive: true });
+    window.addEventListener("orientationchange", () => setTimeout(() => { nudgeIosBlurGuard(); refreshMapSize(); }, 280), { passive: true });
   } catch (_) {}
 })();
 
