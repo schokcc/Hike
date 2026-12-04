@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="./styles.css?v=56" />
+  <link rel="stylesheet" href="./styles.css?v=57" />
 </head>
 <body>
   <div id="status-bar-fill" aria-hidden="true"></div>
@@ -230,17 +230,17 @@
           <input type="checkbox" id="toggle-country" onchange="syncLayers()" />
         </label>
 
-        <div class="layer-section-title">特色路線 (39條 · 分類分色顯示)</div>
+        <div class="layer-section-title">特色路線 (45條 · 分類分色顯示)</div>
         <label class="toggle-row">
-          <span><i class="legend-line-dash" style="border-top-color:#dc2626; margin-right:7px;"></i>⛰️ 經典連走 (13條)</span>
+          <span><i class="legend-line-dash" style="border-top-color:#dc2626; margin-right:7px;"></i>⛰️ 經典連走 (15條)</span>
           <input type="checkbox" id="toggle-ch-ridge" checked onchange="syncLayers()" />
         </label>
         <label class="toggle-row">
-          <span><i class="legend-line-dash" style="border-top-color:#0284c7; margin-right:7px;"></i>🏝️ 登頂海島 (10條)</span>
+          <span><i class="legend-line-dash" style="border-top-color:#0284c7; margin-right:7px;"></i>🌿 山野賞景 (12條)</span>
           <input type="checkbox" id="toggle-ch-scenic" checked onchange="syncLayers()" />
         </label>
         <label class="toggle-row">
-          <span><i class="legend-line-dash" style="border-top-color:#b45309; margin-right:7px;"></i>🪨 奇石秘境 (8條)</span>
+          <span><i class="legend-line-dash" style="border-top-color:#b45309; margin-right:7px;"></i>🪨 奇石秘境 (10條)</span>
           <input type="checkbox" id="toggle-ch-rock" onchange="syncLayers()" />
         </label>
         <label class="toggle-row">
@@ -257,7 +257,7 @@
       </div>
 
       <div class="layer-footer">
-        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.6</div>
+        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.7</div>
         <div>由 Scott 建立</div>
         <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、交通及補給資訊僅供參考，行山前請核實最新天氣、封路及安全狀況。</div>
       </div>
@@ -632,10 +632,10 @@
       <div id="roster-page-challenge" style="display:none;">
         <div id="progress-banner-challenge" class="roster-progress-banner"></div>
         <div class="jp-subtabs" id="challenge-subtabs-bar">
-          <button type="button" class="jp-subtab-btn active" data-chtab="all" onclick="switchChallengeSubtab('all')">全部特色 (39)</button>
-          <button type="button" class="jp-subtab-btn" data-chtab="ridge" onclick="switchChallengeSubtab('ridge')">⛰️ 經典連走 (13)</button>
-          <button type="button" class="jp-subtab-btn" data-chtab="scenic" onclick="switchChallengeSubtab('scenic')">🏝️ 登頂海島 (10)</button>
-          <button type="button" class="jp-subtab-btn" data-chtab="rock" onclick="switchChallengeSubtab('rock')">🪨 奇石秘境 (8)</button>
+          <button type="button" class="jp-subtab-btn active" data-chtab="all" onclick="switchChallengeSubtab('all')">全部特色 (45)</button>
+          <button type="button" class="jp-subtab-btn" data-chtab="ridge" onclick="switchChallengeSubtab('ridge')">⛰️ 經典連走 (15)</button>
+          <button type="button" class="jp-subtab-btn" data-chtab="scenic" onclick="switchChallengeSubtab('scenic')">🌿 山野賞景 (12)</button>
+          <button type="button" class="jp-subtab-btn" data-chtab="rock" onclick="switchChallengeSubtab('rock')">🪨 奇石秘境 (10)</button>
           <button type="button" class="jp-subtab-btn" data-chtab="cliff" onclick="switchChallengeSubtab('cliff')">🧗 險脊棧道 (8)</button>
         </div>
         <div class="roster-controls">
@@ -806,6 +806,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="./app.js?v=56"></script>
+  <script src="./app.js?v=57"></script>
 </body>
 </html>

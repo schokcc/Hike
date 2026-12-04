@@ -231,7 +231,7 @@ const HK_LAYER_CHECKBOX_IDS = [
 
 const CH_THEME_META = {
   ridge:  { label: "經典連走", color: "#dc2626", dash: "8, 7", layerKey: "ch_ridge" },
-  scenic: { label: "登頂海島", color: "#0284c7", dash: "8, 7", layerKey: "ch_scenic" },
+  scenic: { label: "山野賞景", color: "#0284c7", dash: "8, 7", layerKey: "ch_scenic" },
   rock:   { label: "奇石秘境", color: "#b45309", dash: "7, 6", layerKey: "ch_rock" },
   cliff:  { label: "險脊棧道", color: "#881337", dash: "5, 6", layerKey: "ch_cliff" }
 };
@@ -3083,7 +3083,7 @@ function runGlobalQuickSearch(rawKw) {
       <div class="qs-quick-picks">
         ${presets.map(t => `<button type="button" class="qs-pick-chip" onclick="fillQuickSearchTerm('${t}')">${t}</button>`).join("")}
       </div>
-      <div style="font-size:11.5px; color:#64748b; padding:2px 4px;">輸入關鍵字即時搜尋香港百登、210 標高柱、174 條官方山徑、39 條特色路線及日本 501 個名錄地點...</div>
+      <div style="font-size:11.5px; color:#64748b; padding:2px 4px;">輸入關鍵字即時搜尋香港百登、210 標高柱、174 條官方山徑、45 條特色路線及日本 501 個名錄地點...</div>
     `;
     return;
   }
@@ -3328,7 +3328,7 @@ function switchRosterTab(tab) {
     hk100: `📋 香港百登（${HK100_DATA.length || 100}座）`,
     trig: `📐 標高柱（全港 ${PEAKS_DATA.length || 210}座）`,
     trail: "🥾 官方山徑（遠足徑・古道・郊遊徑）",
-    challenge: `🔥 特色路線（${CHALLENGE_DATA.length || 39}條）`,
+    challenge: `🔥 特色路線（${CHALLENGE_DATA.length || 45}條）`,
     jp: `${inlineFlagSvg("jp")}日本名山・名城・名湯`,
     gpx: "📁 GPX 軌跡與紀錄備份"
   };
@@ -3379,7 +3379,7 @@ function renderStatsRoster() {
   const major4All = TRAILS_4_DATA.filter(tr => ["maclehose", "wilson", "lantau", "hktrail"].includes(tr.trailGroup));
   const major4Done = major4All.filter(tr => appState.completedTrails.includes(tr.id)).length;
   const doneCh = CHALLENGE_DATA.filter(c => appState.completedChallenges.includes(c.id)).length;
-  const totalCh = CHALLENGE_DATA.length || 39;
+  const totalCh = CHALLENGE_DATA.length || 45;
   const totalJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).length), 0) || 501;
   const doneJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
   const gpxLogs = appState.gpxLogs || [];
@@ -3552,7 +3552,7 @@ function renderChallengeRoster() {
     ? CHALLENGE_DATA
     : CHALLENGE_DATA.filter(c => (c.theme || "ridge") === currentChallengeSubtab);
   const scopeDone = scopeList.filter(c => appState.completedChallenges.includes(c.id)).length;
-  renderProgressBanner("progress-banner-challenge", subLabel, scopeDone, scopeList.length || (currentChallengeSubtab === "all" ? 39 : 0), currentChallengeSubtab === "all" ? "" : `特色總計：${doneCh}/${CHALLENGE_DATA.length || 39}`);
+  renderProgressBanner("progress-banner-challenge", subLabel, scopeDone, scopeList.length || (currentChallengeSubtab === "all" ? 45 : 0), currentChallengeSubtab === "all" ? "" : `特色總計：${doneCh}/${CHALLENGE_DATA.length || 45}`);
 
   const kw = (document.getElementById("challenge-roster-search")?.value || "").trim().toLowerCase();
   const reg = document.getElementById("challenge-roster-region")?.value || "all";
