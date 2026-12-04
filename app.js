@@ -146,7 +146,7 @@ function setSheetTrustBadge(kind, label) {
 }
 
 /**
- * 1. iOS PWA Standalone 安全區域處理（單一 #status-bar-fill，杜絕雙倍間距）
+ * 1. iOS PWA Standalone 安全區域處理（全螢幕滿版地圖 + 柔和漸層遮罩，杜絕頂部大片灰條）
  */
 (function detectPwaStandalone() {
   try {
@@ -164,11 +164,16 @@ function setSheetTrustBadge(kind, label) {
       document.body.appendChild(probe);
       let h = probe.getBoundingClientRect().height || 0;
       probe.remove();
+      // 僅當 WebView 真正滿版延伸至動態島／瀏海下方（screen.height 與 innerHeight 幾乎相等）且 env() 回傳 0 時才套用備援值；
+      // 若系統已自動在上方預留狀態列，則維持 0，絕不重複墊高產生大片灰塊
       if (h < 1 && window.screen) {
         const shortSide = Math.min(window.screen.width, window.screen.height);
         const longSide = Math.max(window.screen.width, window.screen.height);
         const ratio = longSide / Math.max(shortSide, 1);
-        if (ratio > 1.9 && shortSide >= 375) {
+        const isPortrait = window.innerHeight >= window.innerWidth;
+        const expectedFull = isPortrait ? longSide : shortSide;
+        const spansFullScreen = Math.abs(expectedFull - window.innerHeight) < 20;
+        if (spansFullScreen && isPortrait && ratio > 1.9 && shortSide >= 375) {
           h = (shortSide >= 390) ? 54 : 44;
         }
       }
@@ -178,12 +183,7 @@ function setSheetTrustBadge(kind, label) {
     function applyInset() {
       const h = measureSafeTop();
       document.documentElement.style.setProperty("--safe-top", `${h}px`);
-      const fill = document.getElementById("status-bar-fill");
-      if (fill) {
-        fill.style.display = "block";
-        fill.style.height = `${h}px`;
-        fill.style.minHeight = `${h}px`;
-      }
+      document.documentElement.classList.toggle("has-safe-top", h > 0);
       try {
         if (typeof map !== "undefined" && map && map.invalidateSize) {
           map.invalidateSize({ pan: false });
@@ -226,6 +226,7 @@ const HK_LAYER_CHECKBOX_IDS = [
   "toggle-maclehose", "toggle-wilson", "toggle-lantau", "toggle-hktrail",
   "toggle-ancient", "toggle-country",
   "toggle-ch-ridge", "toggle-ch-scenic", "toggle-ch-rock", "toggle-ch-cliff",
+  "toggle-my-gpx",
   "toggle-posts"
 ];
 
@@ -601,6 +602,7 @@ function syncLayers(opts = {}) {
     ["toggle-ch-scenic", "ch_scenic"],
     ["toggle-ch-rock", "ch_rock"],
     ["toggle-ch-cliff", "ch_cliff"],
+    ["toggle-my-gpx", "gpxTrack"],
     ["toggle-posts", "posts"]
   ];
   mapPairs.forEach(([cbId, layerKey]) => {
@@ -625,6 +627,7 @@ function syncLayers(opts = {}) {
   if (((peaksCb && peaksCb.checked) || (postsCb && postsCb.checked)) && !secondaryHkLoaded) {
     ensureSecondaryHkDataLoaded();
   }
+  renderVisibleGpxTracks();
   renderVisiblePosts();
 }
 
@@ -2371,18 +2374,24 @@ function downloadBlob(content, mimeType, filename) {
 }
 
 function exportCurrentRouteGPX() {
-  if (!activeItem || !activeItem.data || !Array.isArray(activeItem.data.coords) || activeItem.data.coords.length < 2) {
+  if (!activeItem || !activeItem.data) {
     return showToast("此項目暫無完整軌跡座標可匯出。", "warn");
   }
   const rt = activeItem.data;
-  const routeTitle = rt.section || rt.name || "香港山徑路線";
-  const startPt = rt.coords[0];
-  const endPt = rt.coords[rt.coords.length - 1];
+  const pts = Array.isArray(rt.coords) && rt.coords.length >= 2
+    ? rt.coords
+    : (Array.isArray(rt.latlngs) && rt.latlngs.length >= 2 ? rt.latlngs : null);
+  if (!pts) {
+    return showToast("此項目暫無完整軌跡座標可匯出。", "warn");
+  }
+  const routeTitle = rt.displayName || rt.section || rt.name || "香港山徑路線";
+  const startPt = pts[0];
+  const endPt = pts[pts.length - 1];
   const extraWpts = [
     { lat: startPt[0], lng: startPt[1], ele: Array.isArray(rt.eles) ? rt.eles[0] : estimatePointElevation(startPt[0], startPt[1]), name: `起點：${routeTitle}`, sym: "Flag, Green" },
     { lat: endPt[0], lng: endPt[1], ele: Array.isArray(rt.eles) ? rt.eles[rt.eles.length - 1] : estimatePointElevation(endPt[0], endPt[1]), name: `終點：${routeTitle}`, sym: "Flag, Red" }
   ];
-  const gpx = buildEnrichedGpxString(routeTitle, rt.coords, Array.isArray(rt.eles) ? rt.eles : null, extraWpts);
+  const gpx = buildEnrichedGpxString(routeTitle, pts, Array.isArray(rt.eles) ? rt.eles : null, extraWpts);
   downloadBlob(gpx, "application/gpx+xml", sanitizeGpxFilename(routeTitle));
   showToast(`📥 已匯出 GPX：${routeTitle}`, "success");
 }
@@ -2413,12 +2422,20 @@ function exportPlannerGPX() {
       distKm: Number((document.getElementById("plan-dist")?.textContent || "0").replace(" km", "")) || 0,
       elevGain: 0,
       speedKmh: 0,
+      color: "#7c3aed",
+      region: "",
+      diff: "",
+      guide: `由連走規劃建立：${plannedPoints.map(p => p.name).join(" ➔ ")}`,
+      transport: "",
+      supply: "",
+      toilet: "",
+      warning: "",
       latlngs: stored,
       visible: true
     });
     saveState({ skipMap: true });
     renderVisibleGpxTracks();
-    showToast("✅ 已匯出 GPX 並存入「軌跡/備份」", "success", 3800);
+    showToast("✅ 已匯出 GPX 並存入「GPX／備份」", "success", 3800);
   }
 }
 
@@ -2447,8 +2464,12 @@ function highlightSelectedRoute(coords, clickLatLng = null, autoFit = false) {
 }
 
 function fitCurrentRouteBounds() {
-  if (!activeItem || !activeItem.data || !Array.isArray(activeItem.data.coords) || activeItem.data.coords.length < 2) return;
-  const bounds = L.latLngBounds(activeItem.data.coords);
+  if (!activeItem || !activeItem.data) return;
+  const pts = Array.isArray(activeItem.data.coords) && activeItem.data.coords.length >= 2
+    ? activeItem.data.coords
+    : (Array.isArray(activeItem.data.latlngs) && activeItem.data.latlngs.length >= 2 ? activeItem.data.latlngs : null);
+  if (!pts) return;
+  const bounds = L.latLngBounds(pts);
   if (bounds.isValid()) {
     map.fitBounds(bounds, { paddingTopLeft: [40, 80], paddingBottomRight: [40, Math.round(window.innerHeight * 0.48)] });
   }
@@ -2457,17 +2478,32 @@ function fitCurrentRouteBounds() {
 async function copyCurrentRouteSummary() {
   if (!activeItem || !activeItem.data) return;
   const rt = activeItem.data;
-  const title = rt.section || rt.name || "行山路線";
-  const estH = rt.estHours !== undefined ? rt.estHours : Number((rt.distKm / 3.2).toFixed(2));
-  const st = splitSupplyToilet(rt.supplyToilet);
-  const startCoord = (rt.coords && rt.coords[0]) ? rt.coords[0] : null;
-  const lines = [
-    `🥾 【${title}】`,
-    `📏 距離：${rt.distKm} km ｜ 難度：${rt.diff || 3}★ ｜ 預計需時：${formatDuration(estH)}`,
-    `🚌 交通：${rt.transport || "沒有資料 / 待補"}`,
-    `💧 補給：${st.supply}`,
-    `🚻 廁所：${st.toilet}`
-  ];
+  const isGpx = activeItem.type === "gpx";
+  const title = rt.displayName || rt.section || rt.name || "行山路線";
+  const pts = isGpx ? rt.latlngs : rt.coords;
+  const startCoord = (pts && pts[0]) ? pts[0] : null;
+  let lines;
+  if (isGpx) {
+    lines = [
+      `📍 【${title}】`,
+      `📏 距離：${rt.distKm || 0} km${rt.diff ? ` ｜ 難度：${rt.diff}★` : ""}${rt.date ? ` ｜ 日期：${rt.date}` : ""}`
+    ];
+    if (rt.guide) lines.push(`📝 說明：${rt.guide}`);
+    if (rt.transport) lines.push(`🚌 交通：${rt.transport}`);
+    if (rt.supply) lines.push(`💧 補給：${rt.supply}`);
+    if (rt.toilet) lines.push(`🚻 廁所：${rt.toilet}`);
+    if (rt.warning) lines.push(`⚠️ 注意：${rt.warning}`);
+  } else {
+    const estH = rt.estHours !== undefined ? rt.estHours : Number((rt.distKm / 3.2).toFixed(2));
+    const st = splitSupplyToilet(rt.supplyToilet);
+    lines = [
+      `🥾 【${title}】`,
+      `📏 距離：${rt.distKm} km ｜ 難度：${rt.diff || 3}★ ｜ 預計需時：${formatDuration(estH)}`,
+      `🚌 交通：${rt.transport || "沒有資料 / 待補"}`,
+      `💧 補給：${st.supply}`,
+      `🚻 廁所：${st.toilet}`
+    ];
+  }
   if (startCoord) lines.push(`📍 起點地圖：https://maps.google.com/?q=${startCoord[0]},${startCoord[1]}`);
   const ok = await copyTextWithFallback(lines.join("\n"));
   if (ok) showToast("📋 已複製路線簡介，可直接貼給同行山友！", "success");
@@ -2501,6 +2537,8 @@ function openPeakDetail(pk, isHk100) {
   selectedRouteLayer.clearLayers();
   document.getElementById("route-nearest-post-banner").style.display = "none";
   document.getElementById("custom-facility-editor").style.display = "none";
+  const gpxEd = document.getElementById("gpx-meta-editor");
+  if (gpxEd) gpxEd.style.display = "none";
   document.getElementById("sheet-gpx-btn").style.display = "none";
 
   const isDone = isPeakDone(pk.id) || (pk.hk100Id && isPeakDone(pk.hk100Id));
@@ -2582,6 +2620,8 @@ function openSeasonalSheet(sp) {
   selectedRouteLayer.clearLayers();
   document.getElementById("route-nearest-post-banner").style.display = "none";
   document.getElementById("custom-facility-editor").style.display = "none";
+  const gpxEd = document.getElementById("gpx-meta-editor");
+  if (gpxEd) gpxEd.style.display = "none";
   document.getElementById("sheet-gpx-btn").style.display = "none";
   document.getElementById("personal-log-box").style.display = "none";
 
@@ -2730,6 +2770,8 @@ function openRouteSheet(rt, rType, clickLatLng = null, autoFit = false) {
     `;
 
     document.getElementById("custom-facility-editor").style.display = "block";
+    const gpxEd = document.getElementById("gpx-meta-editor");
+    if (gpxEd) gpxEd.style.display = "none";
     document.getElementById("sheet-gpx-btn").style.display = "flex";
     document.getElementById("facility-edit-form").style.display = "none";
     document.getElementById("edit-transport-input").value = (rt.transport && rt.transport !== "沒有資料 / 待補") ? rt.transport : "";
@@ -2761,10 +2803,183 @@ function saveCustomFacilityOverride() {
 
   rt.transport = trVal;
   rt.supplyToilet = combined;
+  appState.customOverrides = appState.customOverrides || {};
   appState.customOverrides[rt.id] = { transport: trVal, supplyToilet: combined };
   saveState({ skipMap: true });
   openRouteSheet(rt, activeItem.type);
-  showToast("💾 已儲存自訂交通與補給資料", "success");
+  showToast("💾 已儲存自訂交通／補給／廁所資料（會納入 JSON 備份）", "success");
+}
+
+function openGpxById(id, openEditor = false) {
+  const g = (appState.gpxLogs || []).find(x => Number(x.id) === Number(id));
+  if (!g) return;
+  closeRosterModal();
+  // 若地圖上此軌跡或總開關被關閉，自動開啟以方便檢視
+  if (g.visible === false) {
+    g.visible = true;
+    saveState({ skipMap: true });
+  }
+  const cb = document.getElementById("toggle-my-gpx");
+  if (cb && !cb.checked) {
+    cb.checked = true;
+    saveHkLayerPreferences();
+  }
+  const firstPt = (g.latlngs && g.latlngs[0]) ? g.latlngs[0] : null;
+  const targetMode = (firstPt && firstPt[0] >= 24.0 && firstPt[1] >= 122.0) ? "jp" : "hk";
+  ensureMode(targetMode, { skipViewportReset: true }).then(() => {
+    renderVisibleGpxTracks();
+    openGpxTrackSheet(g, null, true, openEditor);
+  });
+}
+
+function openGpxTrackSheet(g, clickLatLng = null, autoFit = false, openEditor = false) {
+  if (!g) return;
+  activeItem = { type: "gpx", data: g };
+  try {
+    if (Array.isArray(g.latlngs) && g.latlngs.length >= 2) {
+      highlightSelectedRoute(g.latlngs, clickLatLng, autoFit);
+    } else {
+      selectedRouteLayer.clearLayers();
+    }
+
+    const postBanner = document.getElementById("route-nearest-post-banner");
+    if (postBanner) postBanner.style.display = "none";
+    document.getElementById("custom-facility-editor").style.display = "none";
+    document.getElementById("personal-log-box").style.display = "none";
+
+    const title = g.displayName || g.name || "自訂 GPX 軌跡";
+    const isVis = g.visible !== false;
+    const distVal = Number(g.distKm || 0);
+    const diffNum = Number(g.diff);
+
+    document.getElementById("sheet-title").textContent = title;
+    const badgeEl = document.getElementById("sheet-badge");
+    badgeEl.textContent = "📍 我的 GPX";
+    badgeEl.className = "peak-badge gpx";
+
+    const subParts = [
+      g.date ? `日期：${g.date}` : "",
+      g.region || "",
+      isVis ? "地圖顯示中" : "已隱藏"
+    ].filter(Boolean);
+    document.getElementById("sheet-subtitle").textContent = subParts.join(" · ");
+    setSheetTrustBadge("verified", "📍 個人匯入 GPX 軌跡（可自由開關與編輯）");
+
+    const grid = document.getElementById("meta-grid-container");
+    grid.className = "meta-grid";
+    ["meta-box-1", "meta-box-2", "meta-box-3", "meta-box-4"].forEach(id => {
+      document.getElementById(id).style.display = "block";
+    });
+    document.getElementById("meta-1-label").textContent = "軌跡距離";
+    document.getElementById("meta-1-val").textContent = `${distVal} km`;
+    document.getElementById("meta-2-label").textContent = "行山日期";
+    document.getElementById("meta-2-val").textContent = g.date || "--";
+    document.getElementById("meta-3-label").textContent = "體能難度";
+    document.getElementById("meta-3-val").textContent = (diffNum > 0) ? formatStars(diffNum) : "未設定";
+    document.getElementById("meta-4-label").textContent = "所屬地區";
+    document.getElementById("meta-4-val").textContent = g.region || "未設定";
+
+    const colorHex = g.color || "#7c3aed";
+    document.getElementById("sheet-terrains").innerHTML = `
+      <span class="t-tag" style="display:inline-flex;align-items:center;gap:5px;"><span class="gpx-color-dot" style="background:${escapeHtml(colorHex)};"></span>個人軌跡</span>
+      ${g.region ? `<span class="t-tag">📍 ${escapeHtml(g.region)}</span>` : ""}
+    `;
+
+    let cards = "";
+    cards += renderInfoCard("📝", "路線說明／個人筆記", g.guide || "尚未填寫（可點下方「✏️ 編輯此 GPX」自由補充說明、交通、補給與廁所資訊）");
+    cards += renderInfoCard("🚌", "出入口與交通", g.transport || "沒有資料 / 待補");
+    cards += renderInfoCard("💧", "補給", g.supply || "沒有資料 / 待補");
+    cards += renderInfoCard("🚻", "廁所", g.toilet || "沒有資料 / 待補");
+
+    const startCoord = (g.latlngs && g.latlngs[0]) ? g.latlngs[0] : null;
+    document.getElementById("sheet-body").innerHTML = `
+      <div class="info-card-list">${cards}</div>
+      ${g.warning ? `<div class="warning-box">⚠️ <strong>安全與注意事項：</strong>${escapeHtml(g.warning)}</div>` : ""}
+      <div class="sheet-quick-links">
+        <button type="button" class="quick-link-pill" onclick="toggleActiveGpxVisible()">${isVis ? "👁️ 在地圖隱藏此線" : "👁️ 在地圖顯示此線"}</button>
+        ${startCoord ? `<a class="quick-link-pill" href="https://maps.google.com/?q=${startCoord[0]},${startCoord[1]}" target="_blank" rel="noopener noreferrer">🗺️ Google Maps 導航起點</a>` : ""}
+        <button type="button" class="quick-link-pill" onclick="fitCurrentRouteBounds()">🎯 檢視全段</button>
+        <button type="button" class="quick-link-pill" onclick="copyCurrentRouteSummary()">📋 複製路線簡介</button>
+      </div>
+    `;
+
+    const gpxEd = document.getElementById("gpx-meta-editor");
+    if (gpxEd) gpxEd.style.display = "block";
+    const gpxForm = document.getElementById("gpx-edit-form");
+    if (gpxForm) gpxForm.style.display = openEditor ? "block" : "none";
+
+    document.getElementById("gpx-edit-name").value = title;
+    document.getElementById("gpx-edit-date").value = g.date || "";
+    document.getElementById("gpx-edit-region").value = g.region || "";
+    document.getElementById("gpx-edit-diff").value = g.diff ? String(g.diff) : "";
+    document.getElementById("gpx-edit-guide").value = g.guide || "";
+    document.getElementById("gpx-edit-transport").value = g.transport || "";
+    document.getElementById("gpx-edit-supply").value = g.supply || "";
+    document.getElementById("gpx-edit-toilet").value = g.toilet || "";
+    document.getElementById("gpx-edit-warning").value = g.warning || "";
+    selectGpxColor(colorHex);
+
+    document.getElementById("sheet-gpx-btn").style.display = "flex";
+    const btn = document.getElementById("sheet-check-btn");
+    btn.className = "btn-check";
+    btn.style.background = "";
+    btn.textContent = isVis ? "👁️ 暫時隱藏此 GPX 軌跡" : "👁️ 在地圖顯示此 GPX 軌跡";
+    btn.onclick = toggleActiveGpxVisible;
+  } catch (err) {
+    console.warn("openGpxTrackSheet error", err);
+  }
+  if (openEditor) openSheetFull();
+  else openSheetHalf();
+}
+
+function toggleGpxEditForm() {
+  const f = document.getElementById("gpx-edit-form");
+  if (!f) return;
+  const willOpen = f.style.display === "none";
+  f.style.display = willOpen ? "block" : "none";
+  if (willOpen) openSheetFull();
+}
+
+function selectGpxColor(hex) {
+  const inp = document.getElementById("gpx-edit-color");
+  if (inp) inp.value = hex || "#7c3aed";
+  document.querySelectorAll("#gpx-color-swatches .gpx-swatch").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.color === hex);
+  });
+}
+
+function saveGpxMetaEdit() {
+  if (!activeItem || activeItem.type !== "gpx" || !activeItem.data) return;
+  const g = activeItem.data;
+  const nameVal = document.getElementById("gpx-edit-name").value.trim();
+  if (nameVal) g.displayName = nameVal;
+  g.date = document.getElementById("gpx-edit-date").value.trim() || g.date || "";
+  g.region = document.getElementById("gpx-edit-region").value.trim();
+  const diffRaw = document.getElementById("gpx-edit-diff").value.trim();
+  g.diff = diffRaw ? Number(diffRaw) : "";
+  g.color = document.getElementById("gpx-edit-color").value.trim() || "#7c3aed";
+  g.guide = document.getElementById("gpx-edit-guide").value.trim();
+  g.transport = document.getElementById("gpx-edit-transport").value.trim();
+  g.supply = document.getElementById("gpx-edit-supply").value.trim();
+  g.toilet = document.getElementById("gpx-edit-toilet").value.trim();
+  g.warning = document.getElementById("gpx-edit-warning").value.trim();
+
+  saveState({ skipMap: true });
+  renderVisibleGpxTracks();
+  renderGpxRoster();
+  openGpxTrackSheet(g, null, false, false);
+  showToast("💾 已儲存 GPX 說明與資訊（會納入 JSON 備份）", "success");
+}
+
+function toggleActiveGpxVisible() {
+  if (!activeItem || activeItem.type !== "gpx" || !activeItem.data) return;
+  const g = activeItem.data;
+  g.visible = (g.visible === false);
+  saveState({ skipMap: true });
+  renderVisibleGpxTracks();
+  renderGpxRoster();
+  openGpxTrackSheet(g, null, false, false);
+  showToast(g.visible ? "👁️ 已在地圖顯示此 GPX 軌跡" : "🙈 已在地圖隱藏此 GPX 軌跡", "info", 2200);
 }
 
 /**
@@ -3134,6 +3349,18 @@ function runGlobalQuickSearch(rawKw) {
         title: tname,
         sub: `${tr.trailName || ""} · ${tr.distKm} km`,
         action: () => { ensureMode("hk", { skipViewportReset: true }).then(() => openRouteSheet(tr, "trail", null, true)); }
+      });
+    }
+  });
+  (appState.gpxLogs || []).forEach(g => {
+    const gname = g.displayName || g.name || "GPX";
+    const hay = `${gname} ${g.region || ""} ${g.guide || ""} ${g.transport || ""}`.toLowerCase();
+    if (hay.includes(kw)) {
+      hits.push({
+        tag: "📍 我的 GPX",
+        title: gname,
+        sub: `${g.region ? g.region + " · " : ""}${Number(g.distKm || 0)} km${g.date ? " · " + g.date : ""}`,
+        action: () => { openGpxById(g.id, false); }
       });
     }
   });
@@ -3762,28 +3989,64 @@ function jumpToJapanItem(lid, id) {
   });
 }
 
+function updateLayerGpxCount() {
+  const el = document.getElementById("layer-gpx-count");
+  if (el) el.textContent = String((appState.gpxLogs || []).length);
+}
+
 function renderGpxRoster() {
   const list = appState.gpxLogs || [];
+  updateLayerGpxCount();
+
+  const sumEl = document.getElementById("backup-summary-bar");
+  if (sumEl) {
+    const donePeaksCount = Object.values(appState.climbDates || {}).filter(arr => Array.isArray(arr) && arr.length > 0).length;
+    const doneRoutesCount = (appState.completedTrails || []).length + (appState.completedChallenges || []).length;
+    const overrideCount = Object.keys(appState.customOverrides || {}).length;
+    const wishCount = (appState.wishlist || []).length;
+    sumEl.textContent = `📦 JSON 備份涵蓋：打卡紀錄 ${donePeaksCount + doneRoutesCount} 項 · 自訂路線交通/補給/廁所 ${overrideCount} 條 · 我的 GPX ${list.length} 條 · 想去清單 ${wishCount} 項`;
+  }
+
   const tb = document.getElementById("roster-gpx-tbody");
   if (!tb) return;
   if (!list.length) {
-    tb.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#76887f;padding:18px;">尚未匯入 GPX 軌跡</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="4" style="text-align:center;color:#76887f;padding:18px;">尚未匯入 GPX 軌跡（匯入後可直接於地圖檢視、點擊並編輯說明與補給資訊）</td></tr>`;
     return;
   }
-  tb.innerHTML = list.map(g => `
+  tb.innerHTML = list.map(g => {
+    const title = g.displayName || g.name || "GPX";
+    const col = g.color || "#7c3aed";
+    const hasMeta = Boolean(g.guide || g.transport || g.supply || g.toilet || g.warning);
+    const metaBits = [
+      g.date || "",
+      g.region || "",
+      hasMeta ? "📝 已填寫說明／補給" : "可點 ✏️ 新增說明"
+    ].filter(Boolean).join(" · ");
+    return `
     <tr>
       <td><input type="checkbox" ${g.visible !== false ? "checked" : ""} onchange="toggleGpxVisible(${Number(g.id)}, this.checked)" aria-label="在地圖顯示軌跡" /></td>
-      <td><input value="${escapeHtml(g.displayName || g.name || "GPX")}" style="width:100%;border:1px solid #dde5e1;border-radius:6px;padding:4px 6px;font-size:12px;" onchange="renameGpxLog(${Number(g.id)}, this.value)" /></td>
-      <td style="font-size:11px;">${escapeHtml(g.date || "--")}</td>
-      <td>${Number(g.distKm || 0)} km</td>
-      <td><button type="button" class="circle-icon-btn" style="width:28px;height:28px;font-size:12px;" onclick="deleteGpxLog(${Number(g.id)})" aria-label="刪除軌跡">🗑</button></td>
+      <td>
+        <button type="button" class="gpx-row-title-btn" onclick="openGpxById(${Number(g.id)}, false)">
+          <span class="gpx-color-dot" style="background:${escapeHtml(col)};"></span>
+          <span>${escapeHtml(title)}</span>
+        </button>
+        <div class="gpx-row-sub">${escapeHtml(metaBits)}</div>
+      </td>
+      <td class="num-cell">${Number(g.distKm || 0)} km</td>
+      <td>
+        <div style="display:flex;gap:4px;justify-content:flex-end;">
+          <button type="button" class="circle-icon-btn" style="width:28px;height:28px;font-size:12px;" onclick="openGpxById(${Number(g.id)}, true)" title="編輯說明與資訊" aria-label="編輯軌跡資訊">✏️</button>
+          <button type="button" class="circle-icon-btn" style="width:28px;height:28px;font-size:12px;" onclick="deleteGpxLog(${Number(g.id)})" title="刪除軌跡" aria-label="刪除軌跡">🗑</button>
+        </div>
+      </td>
     </tr>
-  `).join("");
+  `;
+  }).join("");
 }
 
 function renameGpxLog(id, name) {
   const g = (appState.gpxLogs || []).find(x => x.id === id);
-  if (g) { g.displayName = name; saveState({ skipMap: true }); }
+  if (g) { g.displayName = name; saveState({ skipMap: true }); renderVisibleGpxTracks(); }
 }
 
 function toggleGpxVisible(id, vis) {
@@ -3792,7 +4055,10 @@ function toggleGpxVisible(id, vis) {
 }
 
 function deleteGpxLog(id) {
-  appState.gpxLogs = (appState.gpxLogs || []).filter(x => x.id !== id);
+  appState.gpxLogs = (appState.gpxLogs || []).filter(x => Number(x.id) !== Number(id));
+  if (activeItem && activeItem.type === "gpx" && Number(activeItem.data?.id) === Number(id)) {
+    closeSheet();
+  }
   saveState({ skipMap: true });
   renderGpxRoster();
   renderVisibleGpxTracks();
@@ -3801,16 +4067,49 @@ function deleteGpxLog(id) {
 
 function renderVisibleGpxTracks() {
   layers.gpxTrack.clearLayers();
-  if (appMode === "jp") return;
+  updateLayerGpxCount();
+  const masterCb = document.getElementById("toggle-my-gpx");
+  if (masterCb && !masterCb.checked) {
+    if (map.hasLayer(layers.gpxTrack)) map.removeLayer(layers.gpxTrack);
+    return;
+  }
   if (!map.hasLayer(layers.gpxTrack)) map.addLayer(layers.gpxTrack);
   (appState.gpxLogs || []).forEach(g => {
     if (g.visible === false || !g.latlngs || g.latlngs.length < 2) return;
-    L.polyline(g.latlngs, { pane: "hkHighlightPane", color: "#0284c7", weight: 4, opacity: 0.88 }).addTo(layers.gpxTrack);
+    const col = g.color || "#7c3aed";
+    const title = g.displayName || g.name || "自訂 GPX";
+    // 白色底邊讓自訂 GPX 線條在地形圖及衛星圖上均清晰易讀
+    L.polyline(g.latlngs, {
+      pane: "hkHighlightPane",
+      color: "#ffffff",
+      weight: 7,
+      opacity: 0.72,
+      lineCap: "round",
+      lineJoin: "round",
+      interactive: false
+    }).addTo(layers.gpxTrack);
+    const line = L.polyline(g.latlngs, {
+      pane: "hkHighlightPane",
+      color: col,
+      weight: 4,
+      opacity: 0.94,
+      lineCap: "round",
+      lineJoin: "round"
+    }).addTo(layers.gpxTrack);
+    line.bindTooltip(`📍 ${escapeHtml(title)} · ${Number(g.distKm || 0)} km`, {
+      sticky: true,
+      direction: "top",
+      className: "trail-hover-tip"
+    });
+    line.on("click", e => {
+      if (e && e.originalEvent) L.DomEvent.stopPropagation(e);
+      openGpxTrackSheet(g, e.latlng, false, false);
+    });
   });
 }
 
 /**
- * 16. GPX 匯入解析（外接框預篩 + NaN 防護）
+ * 16. GPX 匯入解析（外接框預篩 + NaN 防護 + 點擊編輯說明）
  */
 document.querySelectorAll(".gpx-file-input").forEach(inputEl => {
   inputEl.addEventListener("change", function(e) {
@@ -3914,7 +4213,7 @@ document.querySelectorAll(".gpx-file-input").forEach(inputEl => {
 
         const step = Math.max(1, Math.floor(latlngs.length / 400));
         const storedLatlngs = latlngs.filter((_, i) => i % step === 0 || i === latlngs.length - 1);
-        appState.gpxLogs.push({
+        const newLog = {
           id: Date.now(),
           name: file.name,
           displayName: file.name.replace(/\.gpx$/i, ""),
@@ -3922,22 +4221,38 @@ document.querySelectorAll(".gpx-file-input").forEach(inputEl => {
           distKm: Number(distKm.toFixed(2)),
           elevGain: Math.round(totalElevGain),
           speedKmh: Number(speedKmh.toFixed(2)),
+          color: "#7c3aed",
+          region: "",
+          diff: "",
+          guide: "",
+          transport: "",
+          supply: "",
+          toilet: "",
+          warning: "",
           latlngs: storedLatlngs,
           visible: true
-        });
+        };
+        appState.gpxLogs = appState.gpxLogs || [];
+        appState.gpxLogs.unshift(newLog);
+
+        const masterCb = document.getElementById("toggle-my-gpx");
+        if (masterCb && !masterCb.checked) {
+          masterCb.checked = true;
+          saveHkLayerPreferences();
+        }
 
         saveState({ peaksOnly: true });
+        renderGpxRoster();
         renderVisibleGpxTracks();
-        if (storedLatlngs.length >= 2) {
-          map.fitBounds(L.latLngBounds(storedLatlngs), { padding: [40, 40] });
-        }
+        closeRosterModal();
+        openGpxTrackSheet(newLog, null, true, false);
 
         const uniqueHits = [...new Set(newlyUnlocked)];
         showToast(
-          `✅ GPX 匯入完成（${gpxDate}）\n距離 ${distKm.toFixed(2)} km · 爬升 ${Math.round(totalElevGain)} m` +
+          `✅ GPX 匯入完成（${gpxDate} · ${distKm.toFixed(1)} km）\n可隨時點軌跡編輯說明、顏色與補給資訊` +
           (uniqueHits.length ? `\n🏔️ 自動解鎖：${uniqueHits.join("、")}` : ""),
           "success",
-          5000
+          5200
         );
       } catch (_) {
         showToast("解析 GPX 檔案失敗，請確認檔案格式正確。", "error");
@@ -3968,13 +4283,15 @@ function updateDashboard() {
 function exportBackup() {
   const done100 = HK100_DATA.filter(p => isPeakDone(p.id)).length;
   const doneJp = Object.keys(appState.climbDates || {}).filter(k => k.startsWith("jp_") && isPeakDone(k)).length;
+  const ovCount = Object.keys(appState.customOverrides || {}).length;
+  const gpxCount = (appState.gpxLogs || []).length;
   const ymd = new Date().toISOString().slice(0, 10);
   downloadBlob(
     JSON.stringify(appState, null, 2),
     "application/json",
     `TrailJournal_HK100-${done100}_JP-${doneJp}_${ymd}.json`
   );
-  showToast("⬇️ 已匯出完整紀錄備份檔", "success");
+  showToast(`⬇️ 已匯出完整備份（含 ${ovCount} 條自訂補給／廁所、${gpxCount} 條個人 GPX）`, "success", 4200);
 }
 
 document.getElementById("restore-input").addEventListener("change", function(e) {
@@ -3986,12 +4303,16 @@ document.getElementById("restore-input").addEventListener("change", function(e) 
       const parsed = JSON.parse(evt.target.result);
       appState = Object.assign(defaultAppState(), parsed);
       if (!Array.isArray(appState.wishlist)) appState.wishlist = [];
+      if (!appState.customOverrides || typeof appState.customOverrides !== "object") appState.customOverrides = {};
+      if (!Array.isArray(appState.gpxLogs)) appState.gpxLogs = [];
       applyCustomOverrides();
       saveState();
       renderSavedPlansUI();
       renderVisibleGpxTracks();
       renderGpxRoster();
-      showToast("✅ 備份還原成功！", "success");
+      const ovCount = Object.keys(appState.customOverrides).length;
+      const gpxCount = appState.gpxLogs.length;
+      showToast(`✅ 備份還原成功！（已恢復 ${ovCount} 條自訂補給／廁所、${gpxCount} 條 GPX）`, "success", 4200);
     } catch (_) {
       showToast("讀取 JSON 備份檔失敗。", "error");
     }
@@ -4099,7 +4420,7 @@ function applyAppMode(opts = {}) {
       if (layers[g]) layers[g].clearLayers();
     });
     Object.keys(layers).forEach(k => {
-      if (k.startsWith("jp_") || k === "userLoc") return;
+      if (k.startsWith("jp_") || k === "userLoc" || k === "gpxTrack") return;
       if (layers[k] && map.hasLayer(layers[k])) map.removeLayer(layers[k]);
     });
     selectedRouteLayer.clearLayers();
@@ -4117,6 +4438,7 @@ function applyAppMode(opts = {}) {
     jpCanvasRenderer = L.canvas({ pane: "jpMarkersPane", padding: 0.5, tolerance: 8 }).addTo(map);
     updateBasemapOptionsForMode();
     renderJapanLayers();
+    renderVisibleGpxTracks();
   } else {
     clearJapanLayersFromMap();
     if (map.hasLayer(jpCanvasRenderer)) map.removeLayer(jpCanvasRenderer);
@@ -4243,11 +4565,16 @@ function toggleJapanLayer(lid, checked) {
   });
 }
 
+function toggleMyGpxMaster() {
+  saveHkLayerPreferences();
+  renderVisibleGpxTracks();
+}
+
 function openJapanPoiSheet(pk) {
   if (!pk) return;
   activeItem = { type: "japan", data: pk };
   selectedRouteLayer.clearLayers();
-  ["route-nearest-post-banner", "custom-facility-editor", "sheet-gpx-btn"].forEach(id => {
+  ["route-nearest-post-banner", "custom-facility-editor", "gpx-meta-editor", "sheet-gpx-btn"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.style.display = "none";
   });

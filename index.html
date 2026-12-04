@@ -8,12 +8,12 @@
   <meta property="og:description" content="香港百登、全港標高柱、四大遠足徑及日本三百名山互動地圖與山徑連走規劃工具。" />
   <meta property="og:type" content="website" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="山遊誌" />
-  <meta name="theme-color" content="#f1f5f9" />
-  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f1f5f9" />
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#f1f5f9" />
+  <meta name="theme-color" content="#123125" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#123125" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#123125" />
   <title>山遊誌 Trail Journal · 香港・日本名山紀錄</title>
 
   <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="./styles.css?v=57" />
+  <link rel="stylesheet" href="./styles.css?v=58" />
 </head>
 <body>
   <div id="status-bar-fill" aria-hidden="true"></div>
@@ -249,6 +249,12 @@
         </label>
       </div>
 
+      <div class="layer-section-title">個人軌跡（香港・日本通用）</div>
+      <label class="toggle-row">
+        <span><i class="legend-line" style="background:#7c3aed;"></i>📍 我的 GPX 軌跡 (<span id="layer-gpx-count">0</span>條)</span>
+        <input type="checkbox" id="toggle-my-gpx" checked onchange="toggleMyGpxMaster()" />
+      </label>
+
       <!-- PWA 加入主畫面引導（已加入主畫面成 App 後自動隱藏） -->
       <div class="pwa-install-box" id="pwa-install-box">
         <div style="font-weight:800;">📱 加入主畫面離線使用</div>
@@ -257,7 +263,7 @@
       </div>
 
       <div class="layer-footer">
-        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.7</div>
+        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.8</div>
         <div>由 Scott 建立</div>
         <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、交通及補給資訊僅供參考，行山前請核實最新天氣、封路及安全狀況。</div>
       </div>
@@ -442,17 +448,73 @@
       <div class="terrain-tags" id="sheet-terrains"></div>
       <div id="sheet-body"></div>
 
-      <!-- 內建直接補充／編輯資料區塊 -->
+      <!-- 內建直接補充／編輯資料區塊（官方山徑／特色路線） -->
       <div id="custom-facility-editor" style="display:none; margin-top:8px;">
         <button type="button" class="mini-link" onclick="toggleFacilityEditForm()" id="toggle-edit-facility-btn">✏️ 補充或修改此路線的交通／補給／廁所資料</button>
         <div class="edit-override-box" id="facility-edit-form" style="display:none;">
-          <div style="font-size:11.5px; font-weight:800; color:#0369a1; margin-bottom:6px;">📝 自訂資料補充（即時生效，並隨 JSON 備份匯出）</div>
+          <div style="font-size:11.5px; font-weight:800; color:#0369a1; margin-bottom:6px;">📝 自訂資料補充（自動儲存，並包含於「名冊 ➔ GPX／備份」JSON 備份檔）</div>
           <input type="text" id="edit-transport-input" class="note-input" placeholder="出入口與交通（例如：大埔墟站乘 20R 小巴）" />
           <input type="text" id="edit-supply-input" class="note-input" placeholder="補給位置（例如：烏蛟騰茶座 / 無補給）" />
           <input type="text" id="edit-toilet-input" class="note-input" placeholder="廁所位置（例如：起點公廁 / 旱廁）" />
           <div style="display:flex; gap:6px; margin-top:6px;">
             <button type="button" onclick="saveCustomFacilityOverride()" style="flex:1; background:#0284c7; color:#fff; border:none; padding:7px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">💾 儲存補充資料</button>
             <button type="button" onclick="toggleFacilityEditForm()" style="background:#e2e8f0; color:#334155; border:none; padding:7px 12px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">取消</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 個人 GPX 軌跡完整編輯區塊 -->
+      <div id="gpx-meta-editor" style="display:none; margin-top:8px;">
+        <button type="button" class="mini-link" onclick="toggleGpxEditForm()" id="toggle-edit-gpx-btn">✏️ 編輯此 GPX 的說明、線條顏色與補給資訊</button>
+        <div class="edit-override-box" id="gpx-edit-form" style="display:none;">
+          <div style="font-size:11.5px; font-weight:800; color:#6d28d9; margin-bottom:6px;">📍 編輯個人 GPX 軌跡資訊（自動儲存並包含於 JSON 備份）</div>
+          <input type="text" id="gpx-edit-name" class="note-input" placeholder="路線名稱（例如：西貢長咀秘境環線）" />
+          <div class="gpx-edit-row-2">
+            <input type="date" id="gpx-edit-date" class="note-input" aria-label="行山日期" />
+            <select id="gpx-edit-region" class="note-input" aria-label="地區">
+              <option value="">地區（選填）</option>
+              <option value="新界中">新界中</option>
+              <option value="新界東">新界東</option>
+              <option value="新界東北">新界東北</option>
+              <option value="新界北">新界北</option>
+              <option value="新界西">新界西</option>
+              <option value="離島">離島</option>
+              <option value="香港島">香港島</option>
+              <option value="九龍">九龍</option>
+              <option value="日本">日本</option>
+            </select>
+            <select id="gpx-edit-diff" class="note-input" aria-label="難度">
+              <option value="">難度（選填）</option>
+              <option value="1">1★ 輕鬆</option>
+              <option value="2">2★ 容易</option>
+              <option value="2.5">2.5★ 初中級</option>
+              <option value="3">3★ 中級</option>
+              <option value="3.5">3.5★ 中高級</option>
+              <option value="4">4★ 困難</option>
+              <option value="4.5">4.5★ 高難</option>
+              <option value="5">5★ 極難</option>
+            </select>
+          </div>
+          <div class="gpx-color-row">
+            <span style="font-size:11px; font-weight:700; color:#475569;">軌跡顏色：</span>
+            <div class="gpx-color-swatches" id="gpx-color-swatches">
+              <button type="button" class="gpx-swatch active" data-color="#7c3aed" style="background:#7c3aed;" onclick="selectGpxColor('#7c3aed')" title="紫色"></button>
+              <button type="button" class="gpx-swatch" data-color="#0284c7" style="background:#0284c7;" onclick="selectGpxColor('#0284c7')" title="海藍"></button>
+              <button type="button" class="gpx-swatch" data-color="#059669" style="background:#059669;" onclick="selectGpxColor('#059669')" title="翠綠"></button>
+              <button type="button" class="gpx-swatch" data-color="#ea580c" style="background:#ea580c;" onclick="selectGpxColor('#ea580c')" title="橘紅"></button>
+              <button type="button" class="gpx-swatch" data-color="#e11d48" style="background:#e11d48;" onclick="selectGpxColor('#e11d48')" title="玫紅"></button>
+              <button type="button" class="gpx-swatch" data-color="#0f172a" style="background:#0f172a;" onclick="selectGpxColor('#0f172a')" title="墨黑"></button>
+            </div>
+            <input type="hidden" id="gpx-edit-color" value="#7c3aed" />
+          </div>
+          <textarea id="gpx-edit-guide" class="note-input gpx-textarea" rows="3" placeholder="路線說明／心得筆記（例如：風景開揚、沿途經多個觀景點...）"></textarea>
+          <input type="text" id="gpx-edit-transport" class="note-input" placeholder="出入口與交通（例如：西貢市中心乘 94 號巴士）" />
+          <input type="text" id="gpx-edit-supply" class="note-input" placeholder="補給位置（例如：中途無補給 / 起點士多）" />
+          <input type="text" id="gpx-edit-toilet" class="note-input" placeholder="廁所位置（例如：北潭凹公廁）" />
+          <input type="text" id="gpx-edit-warning" class="note-input" placeholder="安全提示／注意事項（例如：部分浮沙碎石、請帶手套）" />
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <button type="button" onclick="saveGpxMetaEdit()" style="flex:1; background:#7c3aed; color:#fff; border:none; padding:8px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">💾 儲存 GPX 資訊</button>
+            <button type="button" onclick="toggleGpxEditForm()" style="background:#e2e8f0; color:#334155; border:none; padding:8px 12px; border-radius:8px; font-size:12px; font-weight:700; cursor:pointer;">取消</button>
           </div>
         </div>
       </div>
@@ -774,7 +836,8 @@
 
       <!-- 我的軌跡與 JSON 備份還原頁 -->
       <div id="roster-page-gpx" style="display:none;">
-        <div style="font-size:12px;color:#4b5e55;margin-bottom:8px;">匯入的 GPX 會出現在此，亦可隨時匯出或還原所有登頂日期、想去清單與筆記備份（本機已啟用 IndexedDB 雙重防丟失保護）。</div>
+        <div style="font-size:12px;color:#4b5e55;margin-bottom:8px;">匯入 GPX 後可直接於地圖顯示、點擊查看與編輯說明／交通／補給／廁所，亦可於「圖層」一鍵開關；所有資料及自訂路線補充均會納入 JSON 備份（本機同步啟用 IndexedDB 防丟失）。</div>
+        <div id="backup-summary-bar" class="backup-summary-bar"></div>
         <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
           <label class="btn" style="flex:1;justify-content:center;" for="gpx-input-modal">
             ＋ 匯入 GPX
@@ -786,15 +849,14 @@
             <input type="file" id="restore-input" accept=".json,application/json" style="display:none" />
           </label>
         </div>
-        <div class="roster-table-wrap" style="max-height:44dvh;">
+        <div class="roster-table-wrap" style="max-height:42dvh;">
           <table class="roster-table">
             <thead>
               <tr>
-                <th>顯示</th>
-                <th>名稱</th>
-                <th>日期</th>
-                <th>距離</th>
-                <th></th>
+                <th style="width:40px;">顯示</th>
+                <th>名稱與說明（點擊定位）</th>
+                <th style="width:68px;">距離</th>
+                <th style="width:72px;">操作</th>
               </tr>
             </thead>
             <tbody id="roster-gpx-tbody"></tbody>
@@ -806,6 +868,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="./app.js?v=57"></script>
+  <script src="./app.js?v=58"></script>
 </body>
 </html>
