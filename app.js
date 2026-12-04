@@ -248,6 +248,10 @@ function getModeFlagSvg(region) {
   </svg>`;
 }
 
+function inlineFlagSvg(region) {
+  return getModeFlagSvg(region).replace('class="flag-svg"', 'class="inline-flag-svg"');
+}
+
 let japanLayerVisibility = (() => {
   try {
     const saved = JSON.parse(localStorage.getItem("jp_layer_vis") || "null");
@@ -1213,106 +1217,196 @@ async function loadDatabases() {
 }
 
 /**
- * 6. 篩選狀態同步與一鍵重設
+ * 6. 正交三軸篩選系統（個人狀態 × 路線條件 × 賞景專區，互不干擾＋即時命中數）
  */
-let currentFilter = "all";
-let currentDistFilter = "all";
-let currentTimeFilter = "all";
-let currentSeasonFilter = "current";
+let currentStatusFilter = "all"; // "all" | "wishlist" | "unclimbed" | "completed"
+let currentDiffFilter = "all";   // "all" | "easy" | "medium" | "hard"
+let currentDistFilter = "all";   // "all" | "short" | "mid" | "long"
+let currentTimeFilter = "all";   // "all" | "3h" | "5h" | "5h+"
+let currentSeasonFilter = "current"; // "current" | "off" | "all" | "sunrise_sunset" | "sunrise" | "sunset" | "春季" | "夏季" | "秋季" | "冬季"
+
+let lastFilterCounts = { peaks: 0, routes: 0, seasonal: 0 };
 
 function isRouteOnlyFilterActive() {
   return (
-    currentTimeFilter !== "all" ||
+    currentDiffFilter !== "all" ||
     currentDistFilter !== "all" ||
-    currentFilter === "easy" ||
-    currentFilter === "medium" ||
-    currentFilter === "hard"
+    currentTimeFilter !== "all"
   );
 }
 
-function setDiffFilter(val) {
-  currentFilter = val;
-  document.querySelectorAll(".filter-chip").forEach(c => c.classList.toggle("active", c.dataset.filter === val));
-  document.querySelectorAll("#m-diff-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === val));
-  updateFilterBadge();
+function isSeasonSpotlightActive() {
+  return currentSeasonFilter !== "current" && currentSeasonFilter !== "off";
+}
+
+function isAnyFilterActive() {
+  return (
+    currentStatusFilter !== "all" ||
+    isRouteOnlyFilterActive() ||
+    currentSeasonFilter !== "current"
+  );
+}
+
+function syncFilterUiState() {
+  document.querySelectorAll(".desktop-filter-bar .filter-chip").forEach(c => {
+    c.classList.toggle("active", c.dataset.status === currentStatusFilter);
+  });
+  document.querySelectorAll("#m-status-chips .m-chip").forEach(c => {
+    c.classList.toggle("active", c.dataset.val === currentStatusFilter);
+  });
+  document.querySelectorAll("#m-diff-chips .m-chip").forEach(c => {
+    c.classList.toggle("active", c.dataset.val === currentDiffFilter);
+  });
+  document.querySelectorAll("#m-dist-chips .m-chip").forEach(c => {
+    c.classList.toggle("active", c.dataset.val === currentDistFilter);
+  });
+  document.querySelectorAll("#m-time-chips .m-chip").forEach(c => {
+    c.classList.toggle("active", c.dataset.val === currentTimeFilter);
+  });
+  document.querySelectorAll("#m-season-chips .m-chip").forEach(c => {
+    c.classList.toggle("active", c.dataset.val === currentSeasonFilter);
+  });
+
+  const diffSel = document.getElementById("diff-filter");
+  const distSel = document.getElementById("dist-filter");
+  const timeSel = document.getElementById("time-filter");
+  const seasonSel = document.getElementById("season-filter");
+  if (diffSel) { diffSel.value = currentDiffFilter; diffSel.classList.toggle("is-filtered", currentDiffFilter !== "all"); }
+  if (distSel) { distSel.value = currentDistFilter; distSel.classList.toggle("is-filtered", currentDistFilter !== "all"); }
+  if (timeSel) { timeSel.value = currentTimeFilter; timeSel.classList.toggle("is-filtered", currentTimeFilter !== "all"); }
+  if (seasonSel) { seasonSel.value = currentSeasonFilter; seasonSel.classList.toggle("is-filtered", currentSeasonFilter !== "current"); }
+}
+
+function setStatusFilter(val) {
+  currentStatusFilter = val;
+  // 啟用個人狀態篩選時若處於賞景專區聚焦，自動切回正常模式以免衝突
+  if (val !== "all" && isSeasonSpotlightActive()) {
+    currentSeasonFilter = "current";
+  }
+  syncFilterUiState();
   renderAllLayers();
+
+  if (val === "wishlist" && (lastFilterCounts.peaks + lastFilterCounts.routes) === 0) {
+    showToast("⭐ 想去清單目前為空，點選任何山峰或路線詳情即可加入收藏！", "info", 2800);
+  }
+}
+
+// 兼容舊稱呼
+function setDiffFilter(val) {
+  if (["all", "wishlist", "unclimbed", "completed"].includes(val)) {
+    setStatusFilter(val);
+  } else {
+    syncFilterControls("diff", val);
+  }
 }
 
 function syncFilterControls(type, val) {
-  if (type === "dist") {
+  if (type === "diff") {
+    currentDiffFilter = val;
+    if (val !== "all" && isSeasonSpotlightActive()) currentSeasonFilter = "current";
+  } else if (type === "dist") {
     currentDistFilter = val;
-    document.getElementById("dist-filter").value = val;
-    document.querySelectorAll("#m-dist-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === val));
+    if (val !== "all" && isSeasonSpotlightActive()) currentSeasonFilter = "current";
   } else if (type === "time") {
     currentTimeFilter = val;
-    document.getElementById("time-filter").value = val;
-    document.querySelectorAll("#m-time-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === val));
+    if (val !== "all" && isSeasonSpotlightActive()) currentSeasonFilter = "current";
   } else if (type === "season") {
     currentSeasonFilter = val;
-    document.getElementById("season-filter").value = val;
-    document.querySelectorAll("#m-season-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === val));
+    if (isSeasonSpotlightActive()) {
+      // 主動選擇特定賞景／日出日落主題時，自動清除狀態與路線篩選並開啟賞景圖層，純粹聚焦熱點
+      currentStatusFilter = "all";
+      currentDiffFilter = "all";
+      currentDistFilter = "all";
+      currentTimeFilter = "all";
+      const sCb = document.getElementById("toggle-seasonal");
+      if (sCb && !sCb.checked) {
+        sCb.checked = true;
+        syncLayers();
+      }
+    }
   }
-  updateFilterBadge();
-  if (type === "season") renderSeasonalLayer();
-  else renderAllLayers();
+  syncFilterUiState();
+  renderAllLayers();
 }
 
 function resetAllFilters() {
-  currentFilter = "all";
+  currentStatusFilter = "all";
+  currentDiffFilter = "all";
   currentDistFilter = "all";
   currentTimeFilter = "all";
   currentSeasonFilter = "current";
 
-  document.querySelectorAll(".filter-chip").forEach(c => c.classList.toggle("active", c.dataset.filter === "all"));
-  document.querySelectorAll("#m-diff-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === "all"));
-  document.querySelectorAll("#m-dist-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === "all"));
-  document.querySelectorAll("#m-time-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === "all"));
-  document.querySelectorAll("#m-season-chips .m-chip").forEach(c => c.classList.toggle("active", c.dataset.val === "current"));
-
-  const distSel = document.getElementById("dist-filter");
-  const timeSel = document.getElementById("time-filter");
-  const seasonSel = document.getElementById("season-filter");
-  if (distSel) distSel.value = "all";
-  if (timeSel) timeSel.value = "all";
-  if (seasonSel) seasonSel.value = "current";
-
-  updateFilterBadge();
+  syncFilterUiState();
   renderAllLayers();
   showToast("已重設所有篩選條件");
 }
 
 function updateFilterBadge() {
   let activeCount = 0;
-  if (currentFilter !== "all") activeCount++;
+  if (currentStatusFilter !== "all") activeCount++;
+  if (currentDiffFilter !== "all") activeCount++;
   if (currentDistFilter !== "all") activeCount++;
   if (currentTimeFilter !== "all") activeCount++;
   if (currentSeasonFilter !== "current") activeCount++;
-  const badge = document.getElementById("active-filter-count");
-  if (badge) badge.textContent = activeCount > 0 ? `已選 ${activeCount} 項` : "全部";
+
   const resetBtn = document.getElementById("desktop-filter-reset");
   if (resetBtn) resetBtn.classList.toggle("visible", activeCount > 0);
+
+  const pill = document.getElementById("filter-result-pill");
+  const mobBadge = document.getElementById("active-filter-count");
+  const mobSum = document.getElementById("mobile-filter-summary");
+
+  let summaryText = "";
+  if (activeCount > 0) {
+    if (isSeasonSpotlightActive()) {
+      summaryText = `🌅 ${lastFilterCounts.seasonal} 個熱點`;
+    } else if (isRouteOnlyFilterActive()) {
+      summaryText = `🥾 ${lastFilterCounts.routes} 條路線`;
+    } else if (currentStatusFilter === "wishlist") {
+      const totalWish = lastFilterCounts.peaks + lastFilterCounts.routes;
+      summaryText = totalWish > 0 ? `⭐ ${totalWish} 項想去` : "⭐ 尚無收藏";
+    } else if (currentStatusFilter !== "all") {
+      summaryText = `${lastFilterCounts.peaks} 峰 · ${lastFilterCounts.routes} 路線`;
+    } else if (currentSeasonFilter === "off") {
+      summaryText = "已隱藏賞景";
+    }
+  }
+
+  if (pill) {
+    pill.textContent = summaryText;
+    pill.classList.toggle("visible", !!summaryText);
+  }
+  if (mobBadge) {
+    mobBadge.textContent = summaryText || "全部";
+  }
+  if (mobSum) {
+    mobSum.textContent = summaryText ? `目前命中：${summaryText}` : "個人狀態與路線條件可自由疊加";
+  }
 }
 
 function openMobileFilterModal() { document.getElementById("mobile-filter-modal").classList.add("open"); }
 function closeMobileFilterModal() { document.getElementById("mobile-filter-modal").classList.remove("open"); }
 
 function passPeakFilter(pk, isDone) {
+  if (isSeasonSpotlightActive()) return false;
   if (isRouteOnlyFilterActive()) return false;
-  if (currentFilter === "wishlist") {
+  if (currentStatusFilter === "wishlist") {
     return isWishlisted(pk.id) || (pk.hk100Id && isWishlisted(pk.hk100Id));
   }
-  if (currentFilter === "completed" && !isDone) return false;
-  if (currentFilter === "unclimbed" && isDone) return false;
+  if (currentStatusFilter === "completed" && !isDone) return false;
+  if (currentStatusFilter === "unclimbed" && isDone) return false;
   return true;
 }
 
 function passRouteFilter(distKm, estHours, diff, isDone, itemId = "") {
-  if (currentFilter === "wishlist" && !isWishlisted(itemId)) return false;
-  if (currentFilter === "completed" && !isDone) return false;
-  if (currentFilter === "unclimbed" && isDone) return false;
-  if (currentFilter === "easy" && diff > 2.0) return false;
-  if (currentFilter === "medium" && (diff < 2.5 || diff > 3.5)) return false;
-  if (currentFilter === "hard" && diff < 4.0) return false;
+  if (isSeasonSpotlightActive()) return false;
+  if (currentStatusFilter === "wishlist" && !isWishlisted(itemId)) return false;
+  if (currentStatusFilter === "completed" && !isDone) return false;
+  if (currentStatusFilter === "unclimbed" && isDone) return false;
+
+  if (currentDiffFilter === "easy" && diff > 2.0) return false;
+  if (currentDiffFilter === "medium" && (diff < 2.5 || diff > 3.5)) return false;
+  if (currentDiffFilter === "hard" && diff < 4.0) return false;
 
   if (currentDistFilter === "short" && distKm >= 5) return false;
   if (currentDistFilter === "mid" && (distKm < 5 || distKm > 10)) return false;
@@ -1359,7 +1453,7 @@ function addInteractivePolyline(coords, styleOpts, targetGroup, onClickFn, hover
 }
 
 function renderPeakMarkers() {
-  if (appMode === "jp") return;
+  if (appMode === "jp") return 0;
 
   layers.hk100.clearLayers();
   const hk100Markers = [];
@@ -1408,12 +1502,23 @@ function renderPeakMarkers() {
     trigMarkers.push(marker);
   });
   layers.peaks.addLayers(trigMarkers);
+
+  const hk100On = document.getElementById("toggle-hk100")?.checked;
+  const trigOn = document.getElementById("toggle-peaks")?.checked;
+  lastFilterCounts.peaks = (hk100On ? hk100Markers.length : 0) + (trigOn ? trigMarkers.length : 0);
+  return lastFilterCounts.peaks;
 }
 
 function renderSeasonalLayer() {
-  if (appMode === "jp") return;
+  if (appMode === "jp") return 0;
   layers.seasonal.clearLayers();
+  // 關鍵修復：當啟用「⭐ 想去／未完成／已完成」或路線篩選時，自動隱藏無關的當季賞景熱點；關閉賞景時亦不顯示
+  if (currentSeasonFilter === "off" || currentStatusFilter !== "all" || isRouteOnlyFilterActive()) {
+    lastFilterCounts.seasonal = 0;
+    return 0;
+  }
   const curMonth = new Date().getMonth() + 1;
+  let shown = 0;
   SEASONAL_DATA.forEach(sp => {
     const isSun = sp.spotType === "sunrise_sunset";
     if (currentSeasonFilter === "sunrise_sunset" && !isSun) return;
@@ -1440,12 +1545,16 @@ function renderSeasonalLayer() {
       openSeasonalSheet(sp);
     });
     layers.seasonal.addLayer(marker);
+    shown++;
   });
+  lastFilterCounts.seasonal = shown;
+  return shown;
 }
 
 function renderTrailLayers() {
-  if (appMode === "jp") return;
+  if (appMode === "jp") return 0;
   ["maclehose", "wilson", "lantau", "hktrail", "ancient", "country"].forEach(g => layers[g].clearLayers());
+  let visibleCount = 0;
   TRAILS_4_DATA.forEach(tr => {
     if (String(tr.id || "").startsWith("mb_") || String(tr.trailName || "").includes("越野單車")) return;
     const estH = tr.estHours !== undefined ? tr.estHours : Number((tr.distKm / 3.2).toFixed(2));
@@ -1453,19 +1562,22 @@ function renderTrailLayers() {
     if (!passRouteFilter(tr.distKm, estH, tr.diff, isDone, tr.id)) return;
 
     const group = layers[tr.trailGroup] ? tr.trailGroup : "country";
-    const title = tr.section || tr.trailName || "遠足徑";
+    const title = tr.section || tr.trailName || "官方山徑";
     const tip = `${title} · ${tr.distKm} km · ${tr.diff}★${isWishlisted(tr.id) ? " ⭐" : ""}`;
     addInteractivePolyline(tr.coords, {
       color: tr.color || (group === "ancient" ? "#9333ea" : "#0d9488"),
       weight: isDone ? 5.5 : (group === "country" ? 3 : 4),
       opacity: isDone ? 0.95 : 0.84
     }, layers[group], clickLatLng => openRouteSheet(tr, "trail", clickLatLng), tip);
+    if (map.hasLayer(layers[group])) visibleCount++;
   });
+  return visibleCount;
 }
 
 function renderChallengeLayer() {
-  if (appMode === "jp") return;
+  if (appMode === "jp") return 0;
   layers.challenge.clearLayers();
+  let visibleCount = 0;
   CHALLENGE_DATA.forEach(ch => {
     const estH = ch.estHours || Number((ch.distKm / 2.6).toFixed(1));
     const isDone = appState.completedChallenges.includes(ch.id);
@@ -1483,15 +1595,19 @@ function renderChallengeLayer() {
       opacity: 0.88,
       dashArray: isDone ? null : "8, 8"
     }, layers.challenge, clickLatLng => openRouteSheet(ch, "challenge", clickLatLng), tip);
+    if (map.hasLayer(layers.challenge)) visibleCount++;
   });
+  return visibleCount;
 }
 
 function renderAllLayers() {
   if (appMode === "jp") return;
   renderPeakMarkers();
   renderSeasonalLayer();
-  renderTrailLayers();
-  renderChallengeLayer();
+  const trCnt = renderTrailLayers();
+  const chCnt = renderChallengeLayer();
+  lastFilterCounts.routes = trCnt + chCnt;
+  updateFilterBadge();
   renderVisiblePosts();
   renderPlannerJunctionNodes();
 }
@@ -2520,18 +2636,18 @@ function openRouteSheet(rt, rType, clickLatLng = null, autoFit = false) {
 
     document.getElementById("sheet-title").textContent = rt.section || rt.name;
     const badgeEl = document.getElementById("sheet-badge");
-    badgeEl.textContent = rt.trailName || rt.category || "其他路線";
+    badgeEl.textContent = rt.trailName || rt.category || "特色路線";
     badgeEl.className = "peak-badge";
     document.getElementById("sheet-subtitle").textContent = rType === "trail"
-      ? (rt.trailGroup === "ancient" ? "香港歷史古道" : "官方遠足徑 / 郊遊徑")
-      : "香港進階／特色路線";
+      ? (rt.trailGroup === "ancient" ? "香港歷史古道 · 官方山徑" : "香港官方山徑")
+      : "香港特色路線";
 
     if (rType === "trail") {
       setSheetTrustBadge("official", rt.trailGroup === "ancient" ? "✓ 傳統歷史古道路線" : "✓ 漁護署官方維護路線");
     } else if (rt.trackQuality === "sparse") {
       setSheetTrustBadge("caution", "⚠️ 部分軌跡較稀疏 · 僅供示意參考");
     } else {
-      setSheetTrustBadge("community", "✓ 實錄完整軌跡 · 進階非官方山徑");
+      setSheetTrustBadge("community", "✓ 實錄完整 GPX 軌跡 · 進階特色山徑");
     }
 
     const grid = document.getElementById("meta-grid-container");
@@ -2935,14 +3051,14 @@ function runGlobalQuickSearch(rawKw) {
       <div class="qs-quick-picks">
         ${wishItems.map((w, i) => `<button type="button" class="qs-pick-chip wish" onclick="closeQuickSearchModal(); window._quickSearchActions[${i}]();">⭐ ${escapeHtml(w.label)}</button>`).join("")}
       </div>` : "";
-    const presets = ["鳳凰山", "大帽山", "獅子山", "麥理浩徑", "龍脊", "富士山", "姫路城", "草津温泉"];
+    const presets = ["鳳凰山", "釣魚翁", "紅花嶺", "麥理浩徑", "劏青蛙", "富士山", "姫路城", "草津温泉"];
     box.innerHTML = `
       ${wishHtml}
       <div class="qs-section-label">🔥 熱門快捷搜尋</div>
       <div class="qs-quick-picks">
         ${presets.map(t => `<button type="button" class="qs-pick-chip" onclick="fillQuickSearchTerm('${t}')">${t}</button>`).join("")}
       </div>
-      <div style="font-size:11.5px; color:#64748b; padding:2px 4px;">輸入關鍵字即時搜尋香港百登、210 標高柱、174 條遠足古道、其他路線及日本 501 個地點...</div>
+      <div style="font-size:11.5px; color:#64748b; padding:2px 4px;">輸入關鍵字即時搜尋香港百登、210 標高柱、174 條官方山徑、37 條特色路線及日本 501 個名錄地點...</div>
     `;
     return;
   }
@@ -2951,7 +3067,8 @@ function runGlobalQuickSearch(rawKw) {
   HK100_DATA.forEach(pk => {
     if ((pk.name || "").toLowerCase().includes(kw) || (pk.region || "").toLowerCase().includes(kw)) {
       hits.push({
-        tag: `🇭🇰 香港百登${isWishlisted(pk.id) ? " ⭐" : ""}`,
+        flag: "hk",
+        tag: `香港百登${isWishlisted(pk.id) ? " ⭐" : ""}`,
         title: pk.name,
         sub: `${pk.height}m · ${pk.region}`,
         action: () => { ensureMode("hk", { skipViewportReset: true }).then(() => openPeakDetail(pk, true)); }
@@ -2963,7 +3080,8 @@ function runGlobalQuickSearch(rawKw) {
     const hay = `${pk.name || ""} ${pk.enName || ""} ${pk.trig || ""}`.toLowerCase();
     if (hay.includes(kw)) {
       hits.push({
-        tag: `🇭🇰 標高柱${isWishlisted(pk.id) ? " ⭐" : ""}`,
+        flag: "hk",
+        tag: `標高柱${isWishlisted(pk.id) ? " ⭐" : ""}`,
         title: pk.name,
         sub: `${pk.height}m · ${pk.trig || ""}`,
         action: () => { ensureMode("hk", { skipViewportReset: true }).then(() => openPeakDetail(pk, false)); }
@@ -2973,7 +3091,7 @@ function runGlobalQuickSearch(rawKw) {
   CHALLENGE_DATA.forEach(ch => {
     if ((ch.name || "").toLowerCase().includes(kw)) {
       hits.push({
-        tag: `🔥 其他路線${isWishlisted(ch.id) ? " ⭐" : ""}`,
+        tag: `🔥 特色路線${isWishlisted(ch.id) ? " ⭐" : ""}`,
         title: ch.name,
         sub: `${ch.distKm} km · 難${ch.diff}★`,
         action: () => { ensureMode("hk", { skipViewportReset: true }).then(() => openRouteSheet(ch, "challenge", null, true)); }
@@ -2985,7 +3103,7 @@ function runGlobalQuickSearch(rawKw) {
     const tname = tr.section || tr.trailName || "";
     if (tname.toLowerCase().includes(kw)) {
       hits.push({
-        tag: `🥾 遠足徑/古道${isWishlisted(tr.id) ? " ⭐" : ""}`,
+        tag: `🥾 官方山徑${isWishlisted(tr.id) ? " ⭐" : ""}`,
         title: tname,
         sub: `${tr.trailName || ""} · ${tr.distKm} km`,
         action: () => { ensureMode("hk", { skipViewportReset: true }).then(() => openRouteSheet(tr, "trail", null, true)); }
@@ -2998,7 +3116,8 @@ function runGlobalQuickSearch(rawKw) {
     (pack.items || []).forEach(it => {
       if ((it.name || "").toLowerCase().includes(kw) || (it.region || "").toLowerCase().includes(kw)) {
         hits.push({
-          tag: `🇯🇵 ${pack.label}${isWishlisted(it.id) ? " ⭐" : ""}`,
+          flag: "jp",
+          tag: `${pack.label}${isWishlisted(it.id) ? " ⭐" : ""}`,
           title: it.name,
           sub: `${it.region || ""}${it.height ? ` · ${it.height}m` : ""}`,
           action: () => {
@@ -3022,7 +3141,7 @@ function runGlobalQuickSearch(rawKw) {
   box.innerHTML = hits.slice(0, 40).map((h, i) => `
     <div class="radar-item" role="button" tabindex="0" onclick="closeQuickSearchModal(); window._quickSearchActions[${i}]();" onkeydown="if(event.key==='Enter'){closeQuickSearchModal(); window._quickSearchActions[${i}]();}">
       <div>
-        <span style="font-size:10.5px; font-weight:800; color:#0284c7;">${escapeHtml(h.tag)}</span>
+        <span style="font-size:10.5px; font-weight:800; color:#0284c7; display:inline-flex; align-items:center;">${h.flag ? inlineFlagSvg(h.flag) : ""}${escapeHtml(h.tag)}</span>
         <div style="font-weight:800; font-size:13px;">${escapeHtml(h.title)}</div>
       </div>
       <div style="font-size:11px; color:#64748b; text-align:right;">${escapeHtml(h.sub)}</div>
@@ -3148,14 +3267,14 @@ function closeRosterModal() {
   document.getElementById("roster-modal").classList.remove("open");
 }
 
-function renderProgressBanner(elId, title, done, total, extraText = "") {
+function renderProgressBanner(elId, title, done, total, extraText = "", flagRegion = "") {
   const el = document.getElementById(elId);
   if (!el) return;
   const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
   el.innerHTML = `
     <div style="flex:1; min-width:180px;">
       <div style="display:flex; justify-content:space-between; align-items:center;">
-        <strong>${escapeHtml(title)}</strong>
+        <strong style="display:inline-flex; align-items:center;">${flagRegion ? inlineFlagSvg(flagRegion) : ""}${escapeHtml(title)}</strong>
         <span style="color:#059669; font-weight:800;">${done} / ${total} (${pct}%)</span>
       </div>
       <div class="roster-prog-bar"><div class="roster-prog-fill" style="width:${pct}%;"></div></div>
@@ -3166,7 +3285,7 @@ function renderProgressBanner(elId, title, done, total, extraText = "") {
 
 function switchRosterTab(tab) {
   currentRosterTab = tab;
-  const pages = ["stats", "hk100", "trig", "challenge", "trail", "gpx", "jp"];
+  const pages = ["stats", "hk100", "trig", "trail", "challenge", "jp", "gpx"];
   pages.forEach(t => {
     const page = document.getElementById("roster-page-" + t);
     if (page) page.style.display = tab === t ? "block" : "none";
@@ -3179,14 +3298,17 @@ function switchRosterTab(tab) {
   const titles = {
     stats: "📊 個人山野足跡統計總覽",
     hk100: `📋 香港百登（${HK100_DATA.length || 100}座）`,
-    trig: `📐 全港標高柱（${PEAKS_DATA.length || 210}座）`,
-    jp: "🇯🇵 日本名山・百名城・名湯清單",
-    challenge: `🔥 其他路線（${CHALLENGE_DATA.length || 33}條）`,
-    trail: "🥾 遠足徑與歷史古道",
-    gpx: "📁 我的軌跡與資料備份"
+    trig: `📐 標高柱（全港 ${PEAKS_DATA.length || 210}座）`,
+    trail: "🥾 官方山徑（遠足徑・古道・郊遊徑）",
+    challenge: `🔥 特色路線（${CHALLENGE_DATA.length || 37}條）`,
+    jp: `${inlineFlagSvg("jp")}日本名山・名城・名湯`,
+    gpx: "📁 GPX 軌跡與紀錄備份"
   };
   const titleEl = document.getElementById("roster-modal-title");
-  if (titleEl) titleEl.textContent = titles[tab] || "名冊";
+  if (titleEl) {
+    if (tab === "jp") titleEl.innerHTML = titles.jp;
+    else titleEl.textContent = titles[tab] || "名冊";
+  }
 
   if (tab === "stats") {
     Promise.all([ensureHkCoreDataLoaded(), ensureSecondaryHkDataLoaded(), ensureJapanLayersLoaded()])
@@ -3229,7 +3351,7 @@ function renderStatsRoster() {
   const major4All = TRAILS_4_DATA.filter(tr => ["maclehose", "wilson", "lantau", "hktrail"].includes(tr.trailGroup));
   const major4Done = major4All.filter(tr => appState.completedTrails.includes(tr.id)).length;
   const doneCh = CHALLENGE_DATA.filter(c => appState.completedChallenges.includes(c.id)).length;
-  const totalCh = CHALLENGE_DATA.length || 33;
+  const totalCh = CHALLENGE_DATA.length || 37;
   const totalJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).length), 0) || 501;
   const doneJp = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
   const gpxLogs = appState.gpxLogs || [];
@@ -3245,22 +3367,22 @@ function renderStatsRoster() {
       <div class="stat-card-sub">完成 ${pct(done100, total100)}%</div>
     </div>
     <div class="stat-card" style="cursor:pointer;" onclick="switchRosterTab('trig')">
-      <div class="stat-card-label">📐 全港標高柱</div>
+      <div class="stat-card-label">📐 標高柱</div>
       <div class="stat-card-val">${doneTrig} / ${totalTrig}</div>
       <div class="stat-card-sub">完成 ${pct(doneTrig, totalTrig)}%</div>
     </div>
     <div class="stat-card" style="cursor:pointer;" onclick="switchRosterTab('trail')">
-      <div class="stat-card-label">🥾 四大遠足徑</div>
+      <div class="stat-card-label">🥾 官方山徑（四大徑）</div>
       <div class="stat-card-val">${major4Done} / ${major4All.length || 40}</div>
       <div class="stat-card-sub">完成 ${pct(major4Done, major4All.length || 40)}%</div>
     </div>
     <div class="stat-card" style="cursor:pointer;" onclick="switchRosterTab('challenge')">
-      <div class="stat-card-label">🔥 其他路線</div>
+      <div class="stat-card-label">🔥 特色路線</div>
       <div class="stat-card-val">${doneCh} / ${totalCh}</div>
       <div class="stat-card-sub">完成 ${pct(doneCh, totalCh)}%</div>
     </div>
     <div class="stat-card" style="cursor:pointer;" onclick="switchRosterTab('jp')">
-      <div class="stat-card-label">🇯🇵 日本名山城湯</div>
+      <div class="stat-card-label" style="display:inline-flex;align-items:center;">${inlineFlagSvg("jp")}日本名錄</div>
       <div class="stat-card-val">${doneJp} / ${totalJp}</div>
       <div class="stat-card-sub">完成 ${pct(doneJp, totalJp)}%</div>
     </div>
@@ -3332,10 +3454,10 @@ function renderRosterTable() {
       <tr class="roster-row" onclick="openPeakById('${escapeHtml(pk.id)}', true)">
         <td>${done ? "✅" : "⬜"}</td>
         <td><strong>${escapeHtml(pk.name)}</strong>${wish ? `<span class="wish-star-inline" title="想去清單">⭐</span>` : ""}</td>
-        <td>${pk.height} m</td>
-        <td style="font-size:11px; color:#64748b;">${escapeHtml(cleanRegionLabel(pk.region) || "--")}</td>
-        <td style="font-size:11px;">難${pk.diff}★/景${pk.scenery}★</td>
-        <td style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
+        <td class="num-cell">${pk.height} m</td>
+        <td style="font-size:11px; color:#64748b; white-space:nowrap;">${escapeHtml(cleanRegionLabel(pk.region) || "--")}</td>
+        <td class="num-cell" style="font-size:11px;">難${pk.diff}★/景${pk.scenery}★</td>
+        <td class="num-cell" style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
       </tr>
     `;
   }).join("");
@@ -3343,7 +3465,7 @@ function renderRosterTable() {
 
 function renderTrigRoster() {
   const doneTrig = PEAKS_DATA.filter(p => isPeakDone(p.id) || (p.hk100Id && isPeakDone(p.hk100Id))).length;
-  renderProgressBanner("progress-banner-trig", "📐 全港標高柱進度", doneTrig, PEAKS_DATA.length || 210);
+  renderProgressBanner("progress-banner-trig", "📐 標高柱進度", doneTrig, PEAKS_DATA.length || 210);
   const tb = document.getElementById("roster-trig-tbody");
   if (!tb) return;
   if (!PEAKS_DATA.length && !secondaryHkLoaded) {
@@ -3378,10 +3500,10 @@ function renderTrigRoster() {
       <tr class="roster-row" onclick="openPeakById('${escapeHtml(pk.id)}', false)">
         <td>${done ? "✅" : "⬜"}</td>
         <td><strong>${escapeHtml(pk.name)}</strong>${wish ? `<span class="wish-star-inline" title="想去清單">⭐</span>` : ""}${pk.enName ? `<div style="font-size:10px;color:#475569;">${escapeHtml(pk.enName)}</div>` : ""}</td>
-        <td>${pk.height} m</td>
-        <td style="font-size:11px; color:#475569;">${escapeHtml(cleanRegionLabel(pk.region) || "--")}</td>
-        <td style="font-size:11px; font-family:monospace;">${escapeHtml(pk.trig || "--")}</td>
-        <td style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
+        <td class="num-cell">${pk.height} m</td>
+        <td style="font-size:11px; color:#475569; white-space:nowrap;">${escapeHtml(cleanRegionLabel(pk.region) || "--")}</td>
+        <td class="num-cell" style="font-size:11px; font-family:monospace;">${escapeHtml(pk.trig || "--")}</td>
+        <td class="num-cell" style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
       </tr>
     `;
   }).join("");
@@ -3389,7 +3511,7 @@ function renderTrigRoster() {
 
 function renderChallengeRoster() {
   const doneCh = CHALLENGE_DATA.filter(c => appState.completedChallenges.includes(c.id)).length;
-  renderProgressBanner("progress-banner-challenge", "🔥 其他路線進度", doneCh, CHALLENGE_DATA.length || 33);
+  renderProgressBanner("progress-banner-challenge", "🔥 特色路線進度", doneCh, CHALLENGE_DATA.length || 37);
   const kw = (document.getElementById("challenge-roster-search")?.value || "").trim().toLowerCase();
   const st = document.getElementById("challenge-roster-status")?.value || "all";
   const sort = document.getElementById("challenge-roster-sort")?.value || "dist_desc";
@@ -3410,7 +3532,7 @@ function renderChallengeRoster() {
 
   const tb = document.getElementById("roster-challenge-tbody");
   if (!list.length) {
-    tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:18px;">找不到符合條件的路線</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:18px;">找不到符合條件的特色路線</td></tr>`;
     return;
   }
   tb.innerHTML = list.map(ch => {
@@ -3421,10 +3543,10 @@ function renderChallengeRoster() {
       <tr class="roster-row" onclick="openRouteById('${escapeHtml(ch.id)}', 'challenge')">
         <td>${done ? "✅" : "⬜"}</td>
         <td><strong>${escapeHtml(ch.name)}</strong>${wish ? `<span class="wish-star-inline" title="想去清單">⭐</span>` : ""}${ch.trackQuality === "sparse" ? ` <span style="font-size:10px;color:#b45309;">(示意)</span>` : ""}</td>
-        <td>${ch.distKm} km</td>
-        <td>${ch.diff}★</td>
-        <td>${scVal}</td>
-        <td>${formatDuration(ch.estHours || 3)}</td>
+        <td class="num-cell">${ch.distKm} km</td>
+        <td class="num-cell">${ch.diff}★</td>
+        <td class="num-cell">${scVal}</td>
+        <td class="num-cell">${formatDuration(ch.estHours || 3)}</td>
       </tr>
     `;
   }).join("");
@@ -3468,7 +3590,7 @@ function renderTrailRoster() {
   const doneTotal = validAll.filter(tr => appState.completedTrails.includes(tr.id)).length;
   const major4All = validAll.filter(tr => ["maclehose", "wilson", "lantau", "hktrail"].includes(tr.trailGroup));
   const major4Done = major4All.filter(tr => appState.completedTrails.includes(tr.id)).length;
-  renderProgressBanner("progress-banner-trail", "🥾 全港遠足徑及古道總進度", doneTotal, validAll.length || 174, `四大遠足徑：${major4Done}/${major4All.length || 40} 段`);
+  renderProgressBanner("progress-banner-trail", "🥾 官方山徑總進度", doneTotal, validAll.length || 174, `四大遠足徑：${major4Done}/${major4All.length || 40} 段`);
 
   const list = validAll.filter(tr => {
     const meta = classifyTrailDetail(tr);
@@ -3495,7 +3617,7 @@ function renderTrailRoster() {
 
   const tb = document.getElementById("roster-trail-tbody");
   if (!list.length) {
-    tb.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#76887f;padding:18px;">${!countryTrailsLoaded ? "正在載入郊遊徑與古道資料..." : "找不到符合條件的遠足徑"}</td></tr>`;
+    tb.innerHTML = `<tr><td colspan="5" style="text-align:center;color:#76887f;padding:18px;">${!countryTrailsLoaded ? "正在載入郊遊徑與古道資料..." : "找不到符合條件的官方山徑"}</td></tr>`;
     return;
   }
   tb.innerHTML = list.map(tr => {
@@ -3508,9 +3630,9 @@ function renderTrailRoster() {
       <tr class="roster-row" onclick="openRouteById('${escapeHtml(tr.id)}', 'trail')">
         <td>${done ? "✅" : "⬜"}</td>
         <td><div><span class="trail-cat-pill">${escapeHtml(meta.label)}</span><strong>${escapeHtml(mainTitle)}</strong>${wish ? `<span class="wish-star-inline" title="想去清單">⭐</span>` : ""}</div></td>
-        <td>${tr.distKm} km</td>
-        <td>${tr.diff}★</td>
-        <td>${formatDuration(estH)}</td>
+        <td class="num-cell">${tr.distKm} km</td>
+        <td class="num-cell">${tr.diff}★</td>
+        <td class="num-cell">${formatDuration(estH)}</td>
       </tr>
     `;
   }).join("");
@@ -3536,7 +3658,7 @@ function renderJapanRoster() {
     const doneSub = pack.items.filter(it => isPeakDone(it.id)).length;
     const totalJpAll = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).length), 0);
     const doneJpAll = JP_ALLOWED_CATS.reduce((acc, k) => acc + ((JAPAN_LAYERS[k]?.items || []).filter(it => isPeakDone(it.id)).length), 0);
-    renderProgressBanner("progress-banner-jp", `🇯🇵 ${pack.label}進度`, doneSub, pack.items.length, `日本總計：${doneJpAll}/${totalJpAll}`);
+    renderProgressBanner("progress-banner-jp", `${pack.label}進度`, doneSub, pack.items.length, `日本總計：${doneJpAll}/${totalJpAll}`, "jp");
   }
   if (!pack || !Array.isArray(pack.items)) {
     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#76887f;padding:16px;">資料載入中...</td></tr>`;
@@ -3568,11 +3690,11 @@ function renderJapanRoster() {
     return `
       <tr class="roster-row" onclick="jumpToJapanItem('${escapeHtml(currentJapanSubtab)}', '${escapeHtml(pk.id)}')">
         <td>${done ? "✅" : "⬜"}</td>
-        <td style="font-size:11px; color:#64748b;">${pk.no}</td>
+        <td class="num-cell" style="font-size:11px; color:#64748b;">${pk.no}</td>
         <td><strong>${escapeHtml(pk.name)}</strong>${wish ? `<span class="wish-star-inline" title="想去清單">⭐</span>` : ""}</td>
-        <td style="font-size:11px; color:#475569;">${escapeHtml(pk.region || "—")}</td>
-        <td style="font-size:11.5px;">${escapeHtml(col5)}</td>
-        <td style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
+        <td style="font-size:11px; color:#475569; white-space:nowrap;">${escapeHtml(pk.region || "—")}</td>
+        <td class="num-cell" style="font-size:11.5px;">${escapeHtml(col5)}</td>
+        <td class="num-cell" style="font-size:11px; color:#059669; font-weight:700;">${escapeHtml(dates[0] || "--")}</td>
       </tr>
     `;
   }).join("");

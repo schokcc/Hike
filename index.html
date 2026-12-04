@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="./styles.css?v=54" />
+  <link rel="stylesheet" href="./styles.css?v=55" />
 </head>
 <body>
   <div id="status-bar-fill" aria-hidden="true"></div>
@@ -173,18 +173,26 @@
           <button type="button" class="preset-pill" onclick="applyHkLayerPreset('peaks_only')">▲ 純山峰測站</button>
         </div>
 
+        <div class="layer-legend-strip" aria-label="地圖符號圖例">
+          <span class="layer-legend-item"><i class="legend-dot" style="background:#059669;"></i>未登頂</span>
+          <span class="layer-legend-item"><i class="legend-dot" style="background:#d97706;"></i>已登頂</span>
+          <span class="layer-legend-item"><i class="legend-ring-wish"></i>想去</span>
+          <span class="layer-legend-item"><i class="legend-line" style="background:#1d4ed8;"></i>官方山徑</span>
+          <span class="layer-legend-item"><i class="legend-line-dash"></i>特色路線</span>
+        </div>
+
         <label class="toggle-row" style="padding-top:2px;">
           <span>〰️ 疊加山脈地形等高線陰影</span>
           <input type="checkbox" id="toggle-contour-overlay" onchange="toggleContourOverlay(this.checked)" />
         </label>
 
-        <div class="layer-section-title">山峰、測站標距及季節賞景</div>
+        <div class="layer-section-title">山峰測站與賞景熱點</div>
         <label class="toggle-row">
           <span><i class="legend-dot" style="background:#059669;"></i>香港百登 (100座)</span>
           <input type="checkbox" id="toggle-hk100" checked onchange="syncLayers()" />
         </label>
         <label class="toggle-row">
-          <span><i class="legend-dot" style="background:#475569;"></i>全港標高柱 (210座)</span>
+          <span><i class="legend-dot" style="background:#475569;"></i>標高柱 (全港 210座)</span>
           <input type="checkbox" id="toggle-peaks" onchange="syncLayers()" />
         </label>
         <label class="toggle-row">
@@ -192,11 +200,11 @@
           <input type="checkbox" id="toggle-posts" onchange="syncLayers()" />
         </label>
         <label class="toggle-row">
-          <span><i class="legend-dot" style="background:#e11d48;"></i>🌅 季節賞景 / 日出日落熱點</span>
+          <span><i class="legend-dot" style="background:#e11d48;"></i>🌅 賞景熱點（季節・日出日落）</span>
           <input type="checkbox" id="toggle-seasonal" checked onchange="syncLayers()" />
         </label>
 
-        <div class="layer-section-title">四大遠足徑、歷史古道及郊遊徑</div>
+        <div class="layer-section-title">官方山徑 (174條)</div>
         <label class="toggle-row">
           <span><i class="legend-line" style="background:#1d4ed8;"></i>麥理浩徑 (1-10段)</span>
           <input type="checkbox" id="toggle-maclehose" checked onchange="syncLayers()" />
@@ -218,11 +226,13 @@
           <input type="checkbox" id="toggle-ancient" checked onchange="syncLayers()" />
         </label>
         <label class="toggle-row">
-          <span><i class="legend-line" style="background:#0d9488;"></i>官方郊遊徑支線 (125條)</span>
+          <span><i class="legend-line" style="background:#0d9488;"></i>郊遊／家樂徑 (125條)</span>
           <input type="checkbox" id="toggle-country" onchange="syncLayers()" />
         </label>
+
+        <div class="layer-section-title">特色路線 (37條)</div>
         <label class="toggle-row">
-          <span><i class="legend-line" style="background:#dc2626;"></i>其他路線 (33條)</span>
+          <span><i class="legend-line-dash" style="margin-right:7px;"></i>特色挑戰與連走線 (37條)</span>
           <input type="checkbox" id="toggle-challenge" checked onchange="syncLayers()" />
         </label>
       </div>
@@ -235,51 +245,59 @@
       </div>
 
       <div class="layer-footer">
-        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.4</div>
+        <div style="font-weight:700; color:#334155;">山遊誌 Trail Journal · v5.5</div>
         <div>由 Scott 建立</div>
         <div style="margin-top:3px;">⚠️ 免責聲明：地圖軌跡、交通及補給資訊僅供參考，行山前請核實最新天氣、封路及安全狀況。</div>
       </div>
     </aside>
 
-    <!-- 桌面版底部多維度篩選列 -->
+    <!-- 桌面版底部正交多維度篩選列（狀態 × 路線條件 × 賞景專區，互不干擾＋即時命中數） -->
     <div class="desktop-filter-bar" data-mode-hk id="desktop-filter-bar" role="region" aria-label="地圖路線與山峰篩選">
-      <button type="button" class="filter-chip active" data-filter="all" onclick="setDiffFilter('all')">全部</button>
-      <button type="button" class="filter-chip" data-filter="wishlist" onclick="setDiffFilter('wishlist')">⭐ 想去</button>
-      <button type="button" class="filter-chip" data-filter="unclimbed" onclick="setDiffFilter('unclimbed')">未登頂</button>
-      <button type="button" class="filter-chip" data-filter="completed" onclick="setDiffFilter('completed')">已登頂</button>
-      <button type="button" class="filter-chip" data-filter="easy" onclick="setDiffFilter('easy')">易行 (1-2★)</button>
-      <button type="button" class="filter-chip" data-filter="medium" onclick="setDiffFilter('medium')">普通 (2.5-3.5★)</button>
-      <button type="button" class="filter-chip" data-filter="hard" onclick="setDiffFilter('hard')">難行 (4-5★)</button>
+      <div class="filter-seg-group" role="group" aria-label="個人狀態篩選">
+        <button type="button" class="filter-chip active" data-status="all" onclick="setStatusFilter('all')">全部</button>
+        <button type="button" class="filter-chip" data-status="wishlist" onclick="setStatusFilter('wishlist')">⭐ 想去</button>
+        <button type="button" class="filter-chip" data-status="unclimbed" onclick="setStatusFilter('unclimbed')">未完成</button>
+        <button type="button" class="filter-chip" data-status="completed" onclick="setStatusFilter('completed')">已完成</button>
+      </div>
+      <span class="filter-sep" aria-hidden="true"></span>
+      <select id="diff-filter" class="filter-select" onchange="syncFilterControls('diff', this.value)" aria-label="篩選路線難度">
+        <option value="all">⛰️ 難度：不限</option>
+        <option value="easy">易行 (1-2★)</option>
+        <option value="medium">普通 (2.5-3.5★)</option>
+        <option value="hard">難行 (4-5★)</option>
+      </select>
       <select id="dist-filter" class="filter-select" onchange="syncFilterControls('dist', this.value)" aria-label="篩選路線距離">
-        <option value="all">📏 路線距離：全部</option>
+        <option value="all">📏 距離：不限</option>
         <option value="short">5 km 以下</option>
         <option value="mid">5 - 10 km</option>
         <option value="long">10 km 以上</option>
       </select>
       <select id="time-filter" class="filter-select" onchange="syncFilterControls('time', this.value)" aria-label="篩選路線時長">
-        <option value="all">⏱️ 路線時長：全部</option>
+        <option value="all">⏱️ 時長：不限</option>
         <option value="3h">3 小時內</option>
         <option value="5h">3 - 5 小時</option>
         <option value="5h+">5 小時以上</option>
       </select>
-      <select id="season-filter" class="filter-select" onchange="syncFilterControls('season', this.value)" aria-label="篩選季節賞景">
-        <option value="current">🌸 賞景/日出日落：當季推薦</option>
-        <option value="all">全部賞景及日出日落</option>
-        <option value="sunrise_sunset">🌅 全部日出／日落觀景線</option>
-        <option value="sunrise">🌅 日出推薦路線</option>
-        <option value="sunset">🌇 日落推薦路線</option>
+      <select id="season-filter" class="filter-select" onchange="syncFilterControls('season', this.value)" aria-label="篩選賞景熱點">
+        <option value="current">🌸 賞景：當季</option>
+        <option value="off">關閉賞景熱點</option>
+        <option value="all">全部賞景熱點</option>
+        <option value="sunrise_sunset">🌅 聚焦日出／日落</option>
+        <option value="sunrise">🌅 僅看日出推薦</option>
+        <option value="sunset">🌇 僅看日落推薦</option>
         <option value="春季">🌸 春季賞花 (1-3月)</option>
         <option value="夏季">🌿 夏季賞景 (5-9月)</option>
         <option value="秋季">🌾 秋季芒草紅葉 (10-12月)</option>
         <option value="冬季">❄️ 冬季賞景 (12-2月)</option>
       </select>
+      <span class="filter-result-pill" id="filter-result-pill" aria-live="polite"></span>
       <button type="button" class="filter-reset-btn" id="desktop-filter-reset" onclick="resetAllFilters()">✕ 重設</button>
     </div>
   </main>
 
   <!-- 手機版懸浮篩選按鈕 -->
   <button type="button" class="filter-fab" data-mode-hk id="mobile-filter-fab" onclick="openMobileFilterModal()">
-    🎛️ 篩選條件 <span class="filter-badge" id="active-filter-count">全部</span>
+    🎛️ 篩選 <span class="filter-badge" id="active-filter-count">全部</span>
   </button>
 
   <!-- 手機版底部主導航列（4 格寬敞設計，模式切換已移至右下角國旗按鈕） -->
@@ -288,7 +306,7 @@
       <span class="ico">🗺️</span><span>山野地圖</span>
     </button>
     <button type="button" class="tab-item" id="tab-roster" onclick="openRosterModal()">
-      <span class="ico">📋</span><span>山峰名冊</span>
+      <span class="ico">📋</span><span>名冊統計</span>
     </button>
     <button type="button" class="tab-item" id="tab-planner" onclick="togglePlannerMode()">
       <span class="ico">🧭</span><span>連走規劃</span>
@@ -299,49 +317,58 @@
     </label>
   </nav>
 
-  <!-- 手機版大按鈕篩選彈出抽屜 -->
+  <!-- 手機版大按鈕正交篩選彈出抽屜 -->
   <div class="mobile-filter-sheet" id="mobile-filter-modal" role="dialog" aria-modal="true" aria-label="篩選山峰與路線" onclick="if(event.target===this) closeMobileFilterModal()">
     <div class="m-filter-card">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <strong style="font-size:16px;">🎛️ 篩選山峰與路線</strong>
+        <div>
+          <strong style="font-size:16px;">🎛️ 篩選山峰與路線</strong>
+          <div style="font-size:11px; color:#64748b; margin-top:2px;" id="mobile-filter-summary">個人狀態與路線條件可自由疊加</div>
+        </div>
         <div style="display:flex; align-items:center; gap:8px;">
           <button type="button" class="mini-link" style="color:#dc2626;" onclick="resetAllFilters()">重設全部</button>
           <button type="button" class="circle-icon-btn" onclick="closeMobileFilterModal()" aria-label="關閉篩選">✕</button>
         </div>
       </div>
 
-      <div class="layer-section-title">登頂狀態、想去清單與體能難度（難度僅篩選路線）</div>
-      <div class="chip-grid" id="m-diff-chips">
-        <button type="button" class="m-chip active" data-val="all" onclick="setDiffFilter('all')">全部顯示</button>
-        <button type="button" class="m-chip" data-val="wishlist" onclick="setDiffFilter('wishlist')">⭐ 想去清單</button>
-        <button type="button" class="m-chip" data-val="unclimbed" onclick="setDiffFilter('unclimbed')">未登頂</button>
-        <button type="button" class="m-chip" data-val="completed" onclick="setDiffFilter('completed')">已登頂</button>
-        <button type="button" class="m-chip" data-val="easy" onclick="setDiffFilter('easy')">易行 (1-2★)</button>
-        <button type="button" class="m-chip" data-val="medium" onclick="setDiffFilter('medium')">普通 (2.5-3.5★)</button>
-        <button type="button" class="m-chip" data-val="hard" onclick="setDiffFilter('hard')">難行 (4-5★)</button>
+      <div class="layer-section-title">1. 個人狀態（啟用時自動隱藏賞景熱點）</div>
+      <div class="chip-grid" id="m-status-chips" style="grid-template-columns:repeat(4,1fr);">
+        <button type="button" class="m-chip active" data-val="all" onclick="setStatusFilter('all')">全部</button>
+        <button type="button" class="m-chip" data-val="wishlist" onclick="setStatusFilter('wishlist')">⭐ 想去</button>
+        <button type="button" class="m-chip" data-val="unclimbed" onclick="setStatusFilter('unclimbed')">未完成</button>
+        <button type="button" class="m-chip" data-val="completed" onclick="setStatusFilter('completed')">已完成</button>
       </div>
 
-      <div class="layer-section-title">路線距離（僅顯示路線）</div>
-      <div class="chip-grid" id="m-dist-chips">
-        <button type="button" class="m-chip active" data-val="all" onclick="syncFilterControls('dist', 'all')">不限距離</button>
-        <button type="button" class="m-chip" data-val="short" onclick="syncFilterControls('dist', 'short')">5 km 以下</button>
-        <button type="button" class="m-chip" data-val="mid" onclick="syncFilterControls('dist', 'mid')">5 - 10 km</button>
-        <button type="button" class="m-chip" data-val="long" onclick="syncFilterControls('dist', 'long')">10 km 以上</button>
+      <div class="layer-section-title">2. 路線難度（可與狀態疊加，自動聚焦路線）</div>
+      <div class="chip-grid" id="m-diff-chips" style="grid-template-columns:repeat(4,1fr);">
+        <button type="button" class="m-chip active" data-val="all" onclick="syncFilterControls('diff', 'all')">不限</button>
+        <button type="button" class="m-chip" data-val="easy" onclick="syncFilterControls('diff', 'easy')">易行 1-2★</button>
+        <button type="button" class="m-chip" data-val="medium" onclick="syncFilterControls('diff', 'medium')">普通 2.5-3.5★</button>
+        <button type="button" class="m-chip" data-val="hard" onclick="syncFilterControls('diff', 'hard')">難行 4-5★</button>
       </div>
 
-      <div class="layer-section-title">路線預計時長（僅顯示路線）</div>
-      <div class="chip-grid" id="m-time-chips">
-        <button type="button" class="m-chip active" data-val="all" onclick="syncFilterControls('time', 'all')">不限時長</button>
-        <button type="button" class="m-chip" data-val="3h" onclick="syncFilterControls('time', '3h')">3 小時內</button>
-        <button type="button" class="m-chip" data-val="5h" onclick="syncFilterControls('time', '5h')">3 - 5 小時</button>
-        <button type="button" class="m-chip" data-val="5h+" onclick="syncFilterControls('time', '5h+')">5 小時以上</button>
+      <div class="layer-section-title">路線距離</div>
+      <div class="chip-grid" id="m-dist-chips" style="grid-template-columns:repeat(4,1fr);">
+        <button type="button" class="m-chip active" data-val="all" onclick="syncFilterControls('dist', 'all')">不限</button>
+        <button type="button" class="m-chip" data-val="short" onclick="syncFilterControls('dist', 'short')">&lt; 5 km</button>
+        <button type="button" class="m-chip" data-val="mid" onclick="syncFilterControls('dist', 'mid')">5-10 km</button>
+        <button type="button" class="m-chip" data-val="long" onclick="syncFilterControls('dist', 'long')">&gt; 10 km</button>
       </div>
 
-      <div class="layer-section-title">季節賞景與日出日落熱點</div>
+      <div class="layer-section-title">路線預計時長</div>
+      <div class="chip-grid" id="m-time-chips" style="grid-template-columns:repeat(4,1fr);">
+        <button type="button" class="m-chip active" data-val="all" onclick="syncFilterControls('time', 'all')">不限</button>
+        <button type="button" class="m-chip" data-val="3h" onclick="syncFilterControls('time', '3h')">≤ 3 小時</button>
+        <button type="button" class="m-chip" data-val="5h" onclick="syncFilterControls('time', '5h')">3-5 小時</button>
+        <button type="button" class="m-chip" data-val="5h+" onclick="syncFilterControls('time', '5h+')">&gt; 5 小時</button>
+      </div>
+
+      <div class="layer-section-title">3. 賞景熱點專區（選特定主題時獨立聚焦熱點）</div>
       <div class="chip-grid" id="m-season-chips">
         <button type="button" class="m-chip active" data-val="current" onclick="syncFilterControls('season', 'current')">🌸 當季推薦</button>
-        <button type="button" class="m-chip" data-val="all" onclick="syncFilterControls('season', 'all')">全部顯示</button>
-        <button type="button" class="m-chip" data-val="sunrise_sunset" onclick="syncFilterControls('season', 'sunrise_sunset')">🌅 日出／日落線</button>
+        <button type="button" class="m-chip" data-val="off" onclick="syncFilterControls('season', 'off')">隱藏賞景</button>
+        <button type="button" class="m-chip" data-val="all" onclick="syncFilterControls('season', 'all')">全部熱點</button>
+        <button type="button" class="m-chip" data-val="sunrise_sunset" onclick="syncFilterControls('season', 'sunrise_sunset')">🌅 日出／日落</button>
         <button type="button" class="m-chip" data-val="sunrise" onclick="syncFilterControls('season', 'sunrise')">🌅 日出推薦</button>
         <button type="button" class="m-chip" data-val="sunset" onclick="syncFilterControls('season', 'sunset')">🌇 日落推薦</button>
         <button type="button" class="m-chip" data-val="春季" onclick="syncFilterControls('season', '春季')">🌸 春季 (1-3月)</button>
@@ -486,13 +513,13 @@
         <button type="button" class="circle-icon-btn circle-icon-close" onclick="closeRosterModal()" aria-label="關閉名冊">✕</button>
       </div>
       <div style="display:flex; gap:5px; margin-bottom:12px; flex-wrap:wrap;" role="tablist">
-        <button type="button" class="btn" id="roster-tab-stats" onclick="switchRosterTab('stats')" style="flex:1; min-width:66px; justify-content:center; padding:7px 5px;">📊 總覽</button>
+        <button type="button" class="btn" id="roster-tab-stats" onclick="switchRosterTab('stats')" style="flex:1; min-width:64px; justify-content:center; padding:7px 5px;">📊 總覽</button>
         <button type="button" class="btn btn-primary" id="roster-tab-hk100" onclick="switchRosterTab('hk100')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">香港百登</button>
-        <button type="button" class="btn" id="roster-tab-trig" onclick="switchRosterTab('trig')" style="flex:1; min-width:66px; justify-content:center; padding:7px 5px;">標高柱</button>
-        <button type="button" class="btn" id="roster-tab-jp" onclick="switchRosterTab('jp')" style="flex:1; min-width:60px; justify-content:center; padding:7px 5px;">日本</button>
-        <button type="button" class="btn" id="roster-tab-challenge" onclick="switchRosterTab('challenge')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">其他路線</button>
-        <button type="button" class="btn" id="roster-tab-trail" onclick="switchRosterTab('trail')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">遠足古道</button>
-        <button type="button" class="btn" id="roster-tab-gpx" onclick="switchRosterTab('gpx')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">軌跡/備份</button>
+        <button type="button" class="btn" id="roster-tab-trig" onclick="switchRosterTab('trig')" style="flex:1; min-width:64px; justify-content:center; padding:7px 5px;">標高柱</button>
+        <button type="button" class="btn" id="roster-tab-trail" onclick="switchRosterTab('trail')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">官方山徑</button>
+        <button type="button" class="btn" id="roster-tab-challenge" onclick="switchRosterTab('challenge')" style="flex:1; min-width:72px; justify-content:center; padding:7px 5px;">特色路線</button>
+        <button type="button" class="btn" id="roster-tab-jp" onclick="switchRosterTab('jp')" style="flex:1; min-width:58px; justify-content:center; padding:7px 5px;">日本</button>
+        <button type="button" class="btn" id="roster-tab-gpx" onclick="switchRosterTab('gpx')" style="flex:1; min-width:76px; justify-content:center; padding:7px 5px;">GPX／備份</button>
       </div>
 
       <!-- 個人足跡統計總覽頁 -->
@@ -749,6 +776,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script src="./app.js?v=54"></script>
+  <script src="./app.js?v=55"></script>
 </body>
 </html>
